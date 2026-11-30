@@ -337,6 +337,7 @@ class ProjectAdmin(admin.ModelAdmin):
                     "id",
                     "name",
                     "initiative_id",
+                    "stage",
                 ),
             },
         ),
