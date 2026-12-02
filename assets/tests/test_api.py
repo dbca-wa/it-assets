@@ -159,64 +159,121 @@ class AssetsAPITestCase(ApiTestCase):
         Tests filtering by tags
         """
 
-        self.asset1.add_tag(tag="tag_val", category="tag_cat_1")
+        self.asset1.add_tag(tag="unique_value_1", category="matching_category")
+        self.asset1.add_tag(tag="matching_value", category="matching_category")
+        self.asset1.add_tag(tag="matching_value", category="unique_category_1")
+        self.asset1.add_tag(tag="matching_unique_value", category="matching_unique_category")
         self.asset1.save()
-        self.asset2.add_tag(tag="tag_val", category="tag_cat_2")
+        self.asset2.add_tag(tag="unique_value", category="matching_category_2")
+        self.asset2.add_tag(tag="unique_value_2", category="matching_category_2")
+        self.asset2.add_tag(tag="unique_value_3", category="unique_category_2")
+        self.asset2.add_tag(tag="matching_unique_value", category="matching_unique_category")
         self.asset2.save()
-        self.asset3.add_tag(tag="tag_val_diff", category="tag_cat_1")
+        self.asset3.add_tag(tag="unique_value_4", category="matching_category")
+        self.asset3.add_tag(tag="matching_value", category="matching_category")
+        self.asset3.add_tag(tag="unique_value_5", category="unique_category_3")
         self.asset3.save()
 
-        # Test tag cat found
-        url = reverse("asset_api_resource", query={"tag_category": "tag_cat_1"})
+        # Test category found (multiple asset returns)
+        url = reverse("asset_api_resource", query={"tag": "matching_category"})
         resp = self.client.get(url)
         self.assertContains(resp, self.asset1.name)
         self.assertContains(resp, self.asset3.name)
         self.assertNotContains(resp, self.asset2.name)
 
-        # Test tag cat not found
-        url = reverse("asset_api_resource", query={"tag_category": "tag_cat"})
+       # Test category found (single asset returns)
+        url = reverse("asset_api_resource", query={"tag": "unique_category_2"})
         resp = self.client.get(url)
         self.assertNotContains(resp, self.asset1.name)
-        self.assertNotContains(resp, self.asset2.name)
+        self.assertContains(resp, self.asset2.name)
         self.assertNotContains(resp, self.asset3.name)
 
-        # Test tag value found
-        url = reverse("asset_api_resource", query={"tag": "tag_val"})
+        # test full tag found (single return)
+        # common category - unique value
+        url = reverse("asset_api_resource", query={"tag": "matching_category.unique_value_1"})
+        resp = self.client.get(url)
+        self.assertContains(resp, self.asset1.name)
+        self.assertNotContains(resp, self.asset2.name)
+        self.assertNotContains(resp, self.asset3.name)
+        # unique category to asset - unique value + subset name
+        url = reverse("asset_api_resource", query={"tag": "matching_category_2.unique_value"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset1.name)
+        self.assertContains(resp, self.asset2.name)
+        self.assertNotContains(resp, self.asset3.name)
+        # unique category - unique value
+        url = reverse("asset_api_resource", query={"tag": "unique_category_2.unique_value_3"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset1.name)
+        self.assertContains(resp, self.asset2.name)
+        self.assertNotContains(resp, self.asset3.name)
+
+        # test full tag found (multiple asset return)
+        # common category - common value
+        url = reverse("asset_api_resource", query={"tag": "matching_category.matching_value"})
+        resp = self.client.get(url)
+        self.assertContains(resp, self.asset1.name)
+        self.assertNotContains(resp, self.asset2.name)
+        self.assertContains(resp, self.asset3.name)
+        # common unique category - common unique value
+        url = reverse("asset_api_resource", query={"tag": "matching_unique_category.matching_unique_value"})
         resp = self.client.get(url)
         self.assertContains(resp, self.asset1.name)
         self.assertContains(resp, self.asset2.name)
         self.assertNotContains(resp, self.asset3.name)
 
-        # Test tag value not found
-        url = reverse("asset_api_resource", query={"tag": "tag"})
+
+        # Test category not found
+        url = reverse("asset_api_resource", query={"tag": "matching"})
         resp = self.client.get(url)
         self.assertNotContains(resp, self.asset1.name)
         self.assertNotContains(resp, self.asset2.name)
         self.assertNotContains(resp, self.asset3.name)
 
-        # Test tag value in tag cat found
-        url = reverse("asset_api_resource", query={"tag": "tag_val", "tag_category": "tag_cat_1"})
+        # Test category found, tag value not found + tag value name subset testing
+        url = reverse("asset_api_resource", query={"tag": "matching_category.unique"})
         resp = self.client.get(url)
-        self.assertContains(resp, self.asset1.name)
+        self.assertNotContains(resp, self.asset1.name)
         self.assertNotContains(resp, self.asset2.name)
         self.assertNotContains(resp, self.asset3.name)
 
         # Test tag val found, but not cat
-        url = reverse("asset_api_resource", query={"tag": "tag_val", "tag_category": "tag"})
+        url = reverse("asset_api_resource", query={"tag": "impossible_category.matching_value"})
         resp = self.client.get(url)
         self.assertNotContains(resp, self.asset1.name)
         self.assertNotContains(resp, self.asset2.name)
         self.assertNotContains(resp, self.asset3.name)
 
-        # Test tag cat found, but not tag val
-        url = reverse("asset_api_resource", query={"tag": "tag", "tag_category": "tag_cat_1"})
+        # Test assert tag_cat empty, but tag value exists
+        url = reverse("asset_api_resource", query={"tag": ".matching_value"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset1.name)
+        self.assertNotContains(resp, self.asset2.name)
+        self.assertNotContains(resp, self.asset3.name)
+
+        # Test assert tag_cat found, but tag value is empty
+        url = reverse("asset_api_resource", query={"tag": "matching_category."})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset1.name)
+        self.assertNotContains(resp, self.asset2.name)
+        self.assertNotContains(resp, self.asset3.name)
+
+        # Test assert both cat and value are empty with separator
+        url = reverse("asset_api_resource", query={"tag": "."})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset1.name)
+        self.assertNotContains(resp, self.asset2.name)
+        self.assertNotContains(resp, self.asset3.name)
+
+        # Test assert both cat and value are empty
+        url = reverse("asset_api_resource", query={"tag": ""})
         resp = self.client.get(url)
         self.assertNotContains(resp, self.asset1.name)
         self.assertNotContains(resp, self.asset2.name)
         self.assertNotContains(resp, self.asset3.name)
 
         # Test assert none found
-        url = reverse("asset_api_resource", query={"tag": "tag", "tag_category": "tag"})
+        url = reverse("asset_api_resource", query={"tag": "tag.tag"})
         resp = self.client.get(url)
         self.assertNotContains(resp, self.asset1.name)
         self.assertNotContains(resp, self.asset2.name)
@@ -390,13 +447,13 @@ class VulnerabilityAPITestCase(ApiTestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(0, len(json.loads(resp.content)))
 
-    def test_severity_mod_type_filter(self):
+    def test_severity_modification_type_filter(self):
         """
         Validates that the severity mod type filter works
         """
 
         # standard filtering
-        url = reverse("vulnerability_api_resource", query={"severity_mod_type": "RECASTED"})
+        url = reverse("vulnerability_api_resource", query={"severity_modification_type": "RECASTED"})
         resp = self.client.get(url)
         self.assertContains(resp, self.c_critical_vuln)
         self.assertContains(resp, self.d_critical_vuln)
@@ -404,19 +461,19 @@ class VulnerabilityAPITestCase(ApiTestCase):
         self.assertEqual(len(content), 2)
 
         # exclusion filter
-        url = reverse("vulnerability_api_resource", query={"severity_mod_type": "NOT_RECASTED"})
+        url = reverse("vulnerability_api_resource", query={"severity_modification_type": "NOT_RECASTED"})
         resp = self.client.get(url)
         self.assertNotContains(resp, self.c_critical_vuln.finding_id)
         self.assertNotContains(resp, self.d_critical_vuln.finding_id)
         self.assertEqual(10, len(json.loads(resp.content)))
 
         # Non existent severity mod type filter
-        url = reverse("vulnerability_api_resource", query={"severity_mod_type": "SOMETHING_FAKE"})
+        url = reverse("vulnerability_api_resource", query={"severity_modification_type": "SOMETHING_FAKE"})
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(0, len(json.loads(resp.content)))
 
-        url = reverse("vulnerability_api_resource", query={"severity_mod_type": "NOT_REAL"})
+        url = reverse("vulnerability_api_resource", query={"severity_modification_type": "NOT_REAL"})
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(0, len(json.loads(resp.content)))
@@ -477,6 +534,147 @@ class VulnerabilityAPITestCase(ApiTestCase):
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(0, len(json.loads(resp.content)))
+
+    def test_filter_tags(self):
+        """
+        Tests filtering by tags
+        """
+
+        self.asset_vulns_and_systems.add_tag(tag="unique_value_1", category="matching_category")
+        self.asset_vulns_and_systems.add_tag(tag="matching_value", category="matching_category")
+        self.asset_vulns_and_systems.add_tag(tag="matching_value", category="unique_category_1")
+        self.asset_vulns_and_systems.add_tag(tag="matching_unique_value", category="matching_unique_category")
+        self.asset_vulns_and_systems.save()
+        self.asset_vulns.add_tag(tag="unique_value", category="matching_category_2")
+        self.asset_vulns.add_tag(tag="unique_value_2", category="matching_category_2")
+        self.asset_vulns.add_tag(tag="unique_value_3", category="unique_category_2")
+        self.asset_vulns.add_tag(tag="matching_unique_value", category="matching_unique_category")
+        self.asset_vulns.save()
+        self.asset_vuln_and_system.add_tag(tag="unique_value_4", category="matching_category")
+        self.asset_vuln_and_system.add_tag(tag="matching_value", category="matching_category")
+        self.asset_vuln_and_system.add_tag(tag="unique_value_5", category="unique_category_3")
+        self.asset_vuln_and_system.save()
+        self.asset_vuln.tags.clear()
+
+        # Test category found (multiple asset returns)
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "matching_category"})
+        resp = self.client.get(url)
+        self.assertContains(resp, self.asset_vulns_and_systems.name)
+        self.assertContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+       # Test category found (single asset returns)
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "unique_category_2"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+        # test full tag found (single return)
+        # common category - unique value
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "matching_category.unique_value_1"})
+        resp = self.client.get(url)
+        self.assertContains(resp, self.asset_vulns_and_systems.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+        # unique category to asset - unique value + subset name
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "matching_category_2.unique_value"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+        # unique category - unique value
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "unique_category_2.unique_value_3"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+        # test full tag found (multiple asset return)
+        # common category - common value
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "matching_category.matching_value"})
+        resp = self.client.get(url)
+        self.assertContains(resp, self.asset_vulns_and_systems.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+        # common unique category - common unique value
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "matching_unique_category.matching_unique_value"})
+        resp = self.client.get(url)
+        self.assertContains(resp, self.asset_vulns_and_systems.name)
+        self.assertContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+        # Test category not found
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "matching"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+        # Test category found, tag value not found + tag value name subset testing
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "matching_category.unique"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+        # Test tag val found, but not cat
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "impossible_category.matching_value"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+        # Test assert tag_cat empty, but tag value exists
+        url = reverse("vulnerability_api_resource", query={"asset_tag": ".matching_value"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+        # Test assert tag_cat found, but tag value is empty
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "matching_category."})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+        # Test assert both cat and value are empty with separator
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "."})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+        # Test assert both cat and value are empty
+        url = reverse("vulnerability_api_resource", query={"asset_tag": ""})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
+        # Test assert none found
+        url = reverse("vulnerability_api_resource", query={"asset_tag": "tag.tag"})
+        resp = self.client.get(url)
+        self.assertNotContains(resp, self.asset_vulns_and_systems.name)
+        self.assertNotContains(resp, self.asset_vulns.name)
+        self.assertNotContains(resp, self.asset_vuln_and_system.name)
+        self.assertNotContains(resp, self.asset_vuln.name)
+
 
     def test_it_system_filter(self):
         """
@@ -622,7 +820,7 @@ class VulnerabilityAPITestCase(ApiTestCase):
             query={
                 "state": "NOT_REOPENED",
                 "severity": "GT_INFO",
-                "severity_mod_type": "NOT_RECASTED",
+                "severity_modification_type": "NOT_RECASTED",
                 "asset": self.asset_vulns_and_systems.name,
             },
         )
@@ -640,7 +838,7 @@ class VulnerabilityAPITestCase(ApiTestCase):
             query={
                 "state": "NOT_REOPENED",
                 "severity": "GT_INFO",
-                "severity_mod_type": "NOT_RECASTED",
+                "severity_modification_type": "NOT_RECASTED",
                 "it_system": self.itsystem_2.system_id,
             },
         )

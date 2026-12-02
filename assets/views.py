@@ -4,7 +4,7 @@ from django.views.decorators.cache import cache_control
 from django.conf import settings
 from django.http import JsonResponse, HttpResponseForbidden
 
-from assets.models import Asset, AssetTag, Vulnerability
+from assets.models import Asset, AssetTag, AssetTagCategory, Vulnerability
 from assets.enum_library import Severity, SeverityMT, State
 
 
@@ -44,19 +44,16 @@ class AssetAPIResource(View):
             # by it system code
             if "it_system" in self.request.GET:
                 queryset = queryset.filter(systems__system_id=self.request.GET["it_system"])
-            # By tag - case insensistive exact instead of os & name's "contains"
-            if "tag_category" in self.request.GET and "tag" in self.request.GET:  # By tag within a specific category
-                found_tag = AssetTag.objects.filter(
-                    category__name__iexact=self.request.GET["tag_category"], name__iexact=self.request.GET["tag"]
-                )
-                if found_tag.exists():
-                    queryset = queryset.filter(tags=found_tag.first())
+
+            if "tag" in self.request.GET:
+                vals = self.request.GET["tag"].split(".")
+                if len(vals)==2:
+                    queryset = queryset.filter(tags__category__name=vals[0], tags__name=vals[1])
+                elif len(vals)==1:
+                    queryset = queryset.filter(tags__category__name=vals[0])
                 else:
                     queryset = Asset.objects.none()
-            elif "tag_category" in self.request.GET:  # By any tag inside a tag category
-                queryset = queryset.filter(tags__category__name__iexact=self.request.GET["tag_category"])
-            elif "tag" in self.request.GET:  # By a tag across any tag category
-                queryset = queryset.filter(tags__name__iexact=self.request.GET["tag"])
+
 
             # post-filter ordering for efficiency
             queryset = queryset.distinct().order_by("-total_active_vulns", "-total_critical_vulns", "name")
@@ -135,8 +132,8 @@ class VulnerabilityAPIResource(View):
                     queryset = Vulnerability.objects.none()
 
             # By Severity mod type
-            if "severity_mod_type" in self.request.GET:
-                sev_md_val = self.request.GET["severity_mod_type"].upper()
+            if "severity_modification_type" in self.request.GET:
+                sev_md_val = self.request.GET["severity_modification_type"].upper()
                 if sev_md_val in self.SEVERITY_MOD_TYPE_LOOKUP:  # Standard severity mod type filter
                     queryset = queryset.filter(severity_modification_type=self.SEVERITY_MOD_TYPE_LOOKUP[sev_md_val])
                 elif sev_md_val.startswith("NOT_") and sev_md_val[4:] in self.SEVERITY_MOD_TYPE_LOOKUP:  # Exclusion filter
@@ -156,6 +153,16 @@ class VulnerabilityAPIResource(View):
             # by asset name
             if "asset" in self.request.GET:
                 queryset = queryset.filter(asset__name__icontains=self.request.GET["asset"])
+
+            # by asset tag
+            if "asset_tag" in self.request.GET:
+                vals = self.request.GET["asset_tag"].split(".")
+                if len(vals)==2:
+                    queryset = queryset.filter(asset__tags__category__name=vals[0], asset__tags__name=vals[1])
+                elif len(vals)==1:
+                    queryset = queryset.filter(asset__tags__category__name=vals[0])
+                else:
+                    queryset = Vulnerability.objects.none()
 
             # by it system code
             if "it_system" in self.request.GET:
