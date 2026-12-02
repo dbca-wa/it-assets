@@ -3,7 +3,7 @@ from django.contrib.auth.models import Permission
 
 from itassets.test_api import ApiTestCase
 from assets.tests.test_model import RandomAssetGenerator as Gen, RandomVulnGenerator as VGen
-from assets.models import Asset
+from assets.models import Asset, Vulnerability
 from assets.enum_library import Severity, SeverityMT, State
 from itsystems.tests.test_model import create_random_record as gen_itsystem
 
@@ -724,6 +724,29 @@ class VulnerabilityAPITestCase(ApiTestCase):
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(0, len(json.loads(resp.content)))
+
+    def test_has_patch(self):
+        """
+        Tests that has_patch filter works
+        """
+
+        self.d_critical_vuln.plugin["has_patch"] = None
+        self.d_critical_vuln.save()
+
+        url = reverse("vulnerability_api_resource", query={"has_patch": True})
+        patch_resp = self.client.get(url)
+
+        url = reverse("vulnerability_api_resource", query={"has_patch": False})
+        nopatch_resp = self.client.get(url)
+
+        self.assertNotContains(patch_resp, self.d_critical_vuln.finding_id)
+        self.assertNotContains(nopatch_resp, self.d_critical_vuln.finding_id)
+
+        for vuln in Vulnerability.objects.exclude(pk=self.d_critical_vuln.pk):
+            if vuln.plugin["has_patch"]:
+                self.assertContains(patch_resp,vuln.finding_id)
+            else:
+                self.assertContains(nopatch_resp,vuln.finding_id)
 
     def test_fields_flags(self):
         """

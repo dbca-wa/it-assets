@@ -164,6 +164,11 @@ class VulnerabilityAPIResource(View):
                 else:
                     queryset = Vulnerability.objects.none()
 
+            # by has_patch
+            if "has_patch" in self.request.GET:
+                has_patch_val = self.request.GET["has_patch"].upper() == "TRUE"
+                queryset = queryset.filter(plugin__contains={"has_patch":has_patch_val})
+
             # by it system code
             if "it_system" in self.request.GET:
                 queryset = queryset.filter(asset__systems__system_id=self.request.GET["it_system"])
