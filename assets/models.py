@@ -95,7 +95,12 @@ class Asset(ActiveMixin):
     class Meta(ActiveMixin.Meta):
         verbose_name = "Asset"
         verbose_name_plural = "Assets"
-
+        indexes = [
+            models.Index(fields=["-total_active_vulns", "-total_critical_vulns", "name"]), #Admin default ordering
+            models.Index(fields=["effective_to"]), #Filtering status
+            models.Index(fields=["name"]),
+            models.Index(fields=["last_seen"]),
+        ]
     tenable_id = models.CharField(max_length=255, unique=True, verbose_name="tenable_id", editable=False)
     name = models.CharField(max_length=255, unique=False, null=True, blank=True, verbose_name="Name")
     aliases = models.JSONField(verbose_name="Alternate names", default=list, null=True, blank=True, editable=False)
@@ -461,7 +466,10 @@ class Vulnerability(models.Model):
     class Meta:
         verbose_name = "Vulnerability"
         verbose_name_plural = "Vulnerabilities"
-
+        indexes = [
+            models.Index(fields=["-last_found","-severity"]), # Admin & API default view
+            models.Index(fields=["-last_found"]),
+        ]
     # Choices for fields
     SEVERITY_CHOICES = {
         Severity.INFO: "Info",

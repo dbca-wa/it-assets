@@ -176,8 +176,6 @@ class VulnerabilityAPIResource(View):
             queryset = queryset.distinct().order_by(
                 "-last_found",
                 "-severity",
-                "first_found",
-                "asset__name",
             )
 
             if "tenable_data_only" in self.request.GET:
