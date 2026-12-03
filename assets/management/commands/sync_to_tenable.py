@@ -71,12 +71,12 @@ class Command(BaseCommand):
                     found_asset.update_from_raw_data(tenable_data=asset, vuln_data=vulns.get(found_asset.tenable_id, []))
                     if created:
                         self.logger.info(
-                            f"[{count}/{total}]: CREATED asset {found_asset.pk} - {found_asset.name or ''} | Vulns [{len(found_asset.get_vulns())}]"
+                            f"[{count}/{total}]: CREATED asset {found_asset.pk} - {found_asset.name or ''} | Vulns [{found_asset.total_vulns}]"
                         )
                         assets_created += 1
                     else:
                         self.logger.info(
-                            f"[{count}/{total}]: UPDATED asset {found_asset.pk} - {found_asset.name or ''} | Vulns [{len(found_asset.get_vulns())}]"
+                            f"[{count}/{total}]: UPDATED asset {found_asset.pk} - {found_asset.name or ''} | Vulns [{found_asset.total_vulns}]"
                         )
                         assets_updated += 1
                 else:
@@ -141,7 +141,7 @@ class Command(BaseCommand):
         age_limit = settings.VULN_LAST_SEEN_LIMIT
         self.logger.info(f"Pruning vulns older than {age_limit} days")
         aged_out_vulns = Vulnerability.objects.filter(last_found__lte=now() - timedelta(days=age_limit))
-        deleted = len(aged_out_vulns)
+        deleted = aged_out_vulns.count()
         if aged_out_vulns.exists():
             aged_out_vulns.delete()
             self.logger.info(f"Pruned {deleted} vulns")

@@ -70,7 +70,7 @@ class AssetTagCategoryAdmin(admin.ModelAdmin):
         """
         Provides a count of all assets tagged with this category, and provides a link to a pre-filtered admin asset page for this tag category.
         """
-        total_assets = sum(set([len(x.tagged_assets.all()) for x in obj.tag_values.all()]))
+        total_assets = Asset.objects.filter(tags__category=obj).distinct().count()
         # Links to the 'assets' admin page, filtered for any asset that contains tags of that category
         url = reverse("service_desk_admin:assets_asset_changelist", query={f"{obj.name.lower()}_tag": "any"})
         return format_html('<a href="{}">{}</a>', url, total_assets)
@@ -399,6 +399,12 @@ class VulnerabilityAdmin(admin.ModelAdmin):
     #       Admin list & change view config
     # ==========================================
 
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs\
+            .prefetch_related("asset")\
+            .prefetch_related("asset__systems")\
+
     search_fields = (
         "asset__name",
         "finding_id",
@@ -408,7 +414,7 @@ class VulnerabilityAdmin(admin.ModelAdmin):
 
     search_help_text = "Search by finding ID, plugin name, plugin family, or asset name"
 
-    list_display = ("plugin_name", "asset__name", "systems","projects", "severity", "state", "severity_modification_type", "last_found", "age")
+    list_display = ("plugin_name", "asset__name", "systems", "severity", "state", "severity_modification_type", "last_found", "age")
 
     ordering = (
         "-last_found",
@@ -762,7 +768,11 @@ class AssetAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         """Retrieves all assets regardless of the state"""
-        qs = Asset.all_states.all()
+        qs = Asset.all_states\
+            .prefetch_related("contacts")\
+            .prefetch_related("systems")\
+            .prefetch_related("tags")\
+            .all()
         ordering = self.get_ordering(request)
         if ordering:
             qs = qs.order_by(*ordering)
@@ -808,7 +818,7 @@ class AssetAdmin(admin.ModelAdmin):
             obj.delete()
 
         # Notify user of decommission
-        decom = len(queryset)
+        decom = queryset.count()
         self.message_user(
             request,
             ngettext(
@@ -894,7 +904,6 @@ class AssetAdmin(admin.ModelAdmin):
         "os_version",
         "asset_contacts",
         "associated_systems",
-        "associated_projects",
         "display_tags",
         "active_vulns",
         "active_critical_vulns",
