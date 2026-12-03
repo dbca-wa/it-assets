@@ -92,11 +92,11 @@ class Command(BaseCommand):
         Checks if the asset passes an arbitrary filter set by business rules.
         Current applied business rules:
             - The asset must have a device tag, or be collected via web app scan
-            - If the asset has a device tag, it must not be a user device, new device, or edge firewall
+            - If the asset has a device tag, it must not be on the device tag blacklist
         """
 
         valid = None
-        filtered_devices = ["User Device", "New Device", "Edge Firewall"]
+        filtered_devices = settings.TENABLE_EXPORT_DEVICE_TAG_BLACKLIST
         if "webapp" in str(asset.get("types")):
             valid = True
         else:

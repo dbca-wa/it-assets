@@ -29,6 +29,7 @@ class TenableExporter:
 
     def __init__(
         self,
+        logging_name: str,
         base_url: str,
         export_payload: dict,
         export_headers: dict | None = None,
@@ -36,6 +37,7 @@ class TenableExporter:
         download_headers: dict | None = None,
         alt_export_url: str | None = None,
     ) -> None:
+        self.logging_name = logging_name # Mandatory for logs
         self.base_url = base_url  # Mandatory
         self.export_payload = export_payload  # Mandatory
         self.alt_export_url = alt_export_url  # Optional
@@ -87,13 +89,16 @@ def tenable_export_assets() -> list:
     return tenable_export(
         # Pass through a TenableExporter populated for the asset endpoints
         TenableExporter(
+            logging_name = "Assets and Web Apps",
             base_url="https://cloud.tenable.com/assets/export",
             alt_export_url="https://cloud.tenable.com/assets/v2/export",
             export_payload={
                 "include_resource_tags": True,
                 "include_open_ports": False,
                 "chunk_size": 1000,
-                "filters": {"types": ["host", "webapp"]},  # includes web apps
+                "filters": {
+                    "types": ["host","webapp"],
+                },  
             },
         )
     )
@@ -106,13 +111,14 @@ def tenable_export_vulns() -> list:
     return tenable_export(
         # Pass through a TenableExporter populated for the vulnerability endpoints
         TenableExporter(
+            logging_name = "Asset Vulns",
             base_url="https://cloud.tenable.com/vulns/export",
             export_payload={
                 "include_unlicensed": True,
                 "num_assets": 1000,
                 "include_software_vulns": False,
                 "filters": {
-                    "since": int((now() - timedelta(days=7)).timestamp()),  # seen or fixed within 1 week
+                    "since": int((now() - timedelta(days=30)).timestamp()),  # seen or fixed within 30 days
                     "severity": ["low", "medium", "high", "critical"],  # filters out info level vulns
                     "state": ["OPEN", "REOPENED", "FIXED"],  # forces tenable to return fixed vulns
                 },
@@ -129,12 +135,13 @@ def tenable_export_web_app_vulns() -> list:
     return tenable_export(
         # Pass through a TenableExporter populated for the vulnerability endpoints
         TenableExporter(
+            logging_name="Web App Vulns",
             base_url="https://cloud.tenable.com/was/v1/export/vulns",
             export_payload={
                 "include_unlicensed": True,
                 "num_assets": 1000,
                 "filters": {
-                    "since": int((now() - timedelta(days=7)).timestamp()),  # seen or fixed within 1 week
+                    "since": int((now() - timedelta(days=30)).timestamp()),  # seen or fixed within 30 days
                     "severity": ["low", "medium", "high", "critical"],  # filters out info level vulns
                     "state": ["OPEN", "REOPENED", "FIXED"],  # forces tenable to return fixed vulns
                 },
@@ -157,14 +164,14 @@ def tenable_export(exporter: TenableExporter) -> list:
         response = exporter.initiate_export(retries=3)
         if response:
             export_uuid = response.get("export_uuid")
-        LOGGER.info("Initiated Tenable data export")
+        LOGGER.info(f"Initiated {exporter.logging_name} export")
     except (requests.exceptions.HTTPError, requests.exceptions.RequestException) as exc:
         export_uuid = None
-        LOGGER.warning("Failed to initiate Tenable data export", exc_info=exc)
+        LOGGER.warning(f"Failed to initiate {exporter.logging_name} export", exc_info=exc)
 
     # Checks export status until the export is completed, failed, or the check limit as run out.
     if export_uuid:
-        LOGGER.info("Waiting for export to complete...")
+        LOGGER.info(f"Waiting for {exporter.logging_name} export to complete...")
         limit = settings.TENABLE_EXPORT_STATUS_CHECK_LIMIT
         for i in range(limit):
             try:
@@ -194,10 +201,10 @@ def tenable_export(exporter: TenableExporter) -> list:
                         LOGGER.warning(f"Attempt [{i}/{limit}]: Export status [{status}] - request cancelled by an administrator")
                         break
                     case _:  # initiate asset export returned empty
-                        LOGGER.warning(f"Attempt [{i}/{limit}]: Failed to export Tenable data - Empty return value from status check")
+                        LOGGER.warning(f"Attempt [{i}/{limit}]: Failed to export - Empty return value from status check")
                         break
             except requests.exceptions.HTTPError as exc:
-                LOGGER.warning(f"Attempt [{i}/{limit}]: Failed to export Tenable data - exception raised during status check", exc_info=exc)
+                LOGGER.warning(f"Attempt [{i}/{limit}]: Failed to export {exporter.logging_name} - exception raised during status check", exc_info=exc)
                 break
 
     # Downloads export chunks
@@ -218,7 +225,7 @@ def tenable_export(exporter: TenableExporter) -> list:
                 break
 
         LOGGER.info(
-            f"""Download complete: Chunks downloaded - {chunks_downloaded}/{len(chunks_available)} | items downloaded - {len(exports)}"""
+            f"""Download complete: Chunks downloaded - {chunks_downloaded}/{len(chunks_available)} | {exporter.logging_name} downloaded - {len(exports)}"""
         )
 
     return exports

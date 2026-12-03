@@ -181,6 +181,27 @@ class VulnerabilityAdmin(admin.ModelAdmin):
             elif self.value() is not None:
                 return queryset.filter(state=self.value())
 
+    class HasPatchFilter(admin.SimpleListFilter):
+        """
+        Filters vulns by whether or not they have a patch
+        """
+
+        template = DROPDOWN_TEMPLATE
+        title = "Has Patch"
+        parameter_name = "has_patch"
+
+        def lookups(self, request, model_admin):
+            return [
+                ("T", "True"),
+                ("F", "False"),
+            ]
+
+        def queryset(self, request, queryset):
+            if self.value() == "T":
+                return queryset.filter(plugin__contains={"has_patch":True})
+            elif self.value() == "F":
+                return queryset.filter(plugin__contains={"has_patch":False})
+
     class SeverityFilter(admin.SimpleListFilter):
         """
         Standard Severity filter but adds some range options.
@@ -304,6 +325,7 @@ class VulnerabilityAdmin(admin.ModelAdmin):
         StateFilter,
         SeverityFilter,
         SeverityModTypeFilter,
+        HasPatchFilter,
         LastFoundFilter,
     )
 
@@ -391,8 +413,6 @@ class VulnerabilityAdmin(admin.ModelAdmin):
     ordering = (
         "-last_found",
         "-severity",
-        "first_found",
-        "asset__name",
     )
 
     readonly_fields = (
