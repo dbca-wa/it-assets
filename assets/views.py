@@ -21,7 +21,11 @@ class AssetAPIResource(View):
         if not request.user.has_perm("assets.view_asset"):
             return HttpResponseForbidden("You do not have permission to view this resource")
         else:
-            queryset = Asset.all_states.prefetch_related("systems").prefetch_related("contacts").prefetch_related("tags").all()
+            queryset = Asset.all_states\
+                .prefetch_related("systems")\
+                .prefetch_related("contacts")\
+                .prefetch_related("tags")\
+                .all()
 
             # Queryset filtering.
             # By State - defaults to showing only active
@@ -113,7 +117,10 @@ class VulnerabilityAPIResource(View):
             return HttpResponseForbidden("You do not have permission to view this resource")
         else:
             queryset = (
-                Vulnerability.objects.select_related("asset").prefetch_related("asset__tags").prefetch_related("asset__systems").all()
+                Vulnerability.objects.select_related("asset")\
+                    .prefetch_related("asset__tags")\
+                    .prefetch_related("asset__systems")\
+                    .all()
             )  # Queryset filtering.
             # By finding_id
             if "finding_id" in kwargs and kwargs["finding_id"]:

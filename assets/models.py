@@ -48,7 +48,7 @@ class AssetTagCategory(models.Model):
         return AssetTagCategory.objects.get_or_create(name="Misc.")[0].pk
 
     def number_of_values(self) -> int:
-        return len(self.tag_values.all())
+        return self.tag_values.all().count()
 
     def __str__(self) -> str:
         return self.name
@@ -76,7 +76,7 @@ class AssetTag(models.Model):
     )
 
     def number_of_tagged_assets(self) -> int:
-        return len(self.tagged_assets.all())
+        return self.tagged_assets.all().count()
 
     def __str__(self) -> str:
         return f"{self.category.name}: {self.name}"
@@ -444,12 +444,13 @@ class Asset(ActiveMixin):
         Refreshes total_vulns, total_active_vulns, and total_critical_vulns.
         """
         total_vulns = self.vulns.all()
-        self.total_vulns = len(total_vulns)
-        active_vulns = (
-            total_vulns.exclude(state=State.FIXED).exclude(severity_modification_type=SeverityMT.ACCEPTED).exclude(severity=Severity.INFO)
-        )
-        self.total_active_vulns = len(active_vulns)
-        self.total_critical_vulns = len(active_vulns.filter(severity=Severity.CRITICAL))
+        active_vulns = total_vulns.exclude(state=State.FIXED)\
+            .exclude(severity_modification_type=SeverityMT.ACCEPTED)\
+            .exclude(severity=Severity.INFO)
+        
+        self.total_vulns = total_vulns.count()
+        self.total_active_vulns = active_vulns.count()
+        self.total_critical_vulns = active_vulns.filter(severity=Severity.CRITICAL).count()
 
     def __str__(self) -> str:
         """
