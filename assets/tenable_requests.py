@@ -36,39 +36,18 @@ def get_tenable_images() -> list:
         "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
         "Content-Type": "application/json"
     }
-    # Generic inventory query - will be replaced later
-    payload = {"query":"""
-{
-  Entities(
-    nodes {
-      AccountId
-      AccountName
-      CustomProperties {
-        Name
-        Values { Value }
-      }
-      CreatorOriginator { Id }
-      CreatorIdentity  { Id }
-      CreationTime
-      Id
-      Labels
-      Name
-      Provider
-      Region
-      SyncTime
-      Tags { Key Value }
-      Type: __typename
-      ... on AwsResource {
-        Arn
-      }
-    }
-  }
-}
-"""
-    }
-
-    response = post_with_retry(url=url, headers=headers, payload=payload)
-
+    query ="""query {
+        Findings(
+            first: 5
+            filter: {
+            Statuses: Open
+            Severities: Critical
+            })
+        {
+            nodes {Id, CreationTime, __typename, Title, Severity, Labels}
+        }
+    }"""
+    response = post_with_retry(url=url, headers=headers, payload={"query":query})
     return json.loads(response.content)
 
 
