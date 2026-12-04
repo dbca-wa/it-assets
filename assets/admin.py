@@ -886,15 +886,10 @@ class AssetAdmin(admin.ModelAdmin):
         )
         return format_html('<a href="{}">{}</a>', url, num_vulns)
 
-    def defender_data_pprint(self, obj=None):
-        if obj and obj.defender_data:
-            return pprint_json(data=obj.defender_data)
-
     def tenable_data_pprint(self, obj=None):
         if obj and obj.tenable_data:
             return pprint_json(data=obj.tenable_data)
 
-    defender_data_pprint.short_description = "Defender Data"
     tenable_data_pprint.short_description = "Tenable Data"
 
     # ==========================================
@@ -936,7 +931,6 @@ class AssetAdmin(admin.ModelAdmin):
         "first_seen",
         "last_seen",
         "last_modified",
-        "defender_data_pprint",
         "tenable_data_pprint",
         "active_vulns",
         "active_critical_vulns",
