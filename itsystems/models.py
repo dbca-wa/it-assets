@@ -502,22 +502,26 @@ class ITSystemRecord(models.Model):
             user = None
         return user
 
+
 class Project(models.Model):
     """
     Represents a project tied to assets
     """
+
     PROJECT_STAGE_CHOICES = {
         ProjectStage.UNKNOWN: "Unknown",
-        ProjectStage.NOT_STARTED:"Not Started",
-        ProjectStage.A2_PRE_DISCOVERY:"A2 - Pre-Discovery",
-        ProjectStage.A2_SHORT_PROCESS:"A2 - Short Process",
-        ProjectStage.B1_DISCOVERY:"B1 - Discovery",
-        ProjectStage.B2_DELIVERY:"B2 - Delivery",
-        ProjectStage.B3_CLOSURE:"B3 - Closure",
-        ProjectStage.CANCELLED:"Cancelled"
+        ProjectStage.NOT_STARTED: "Not Started",
+        ProjectStage.A2_PRE_DISCOVERY: "A2 - Pre-Discovery",
+        ProjectStage.A2_SHORT_PROCESS: "A2 - Short Process",
+        ProjectStage.B1_DISCOVERY: "B1 - Discovery",
+        ProjectStage.B2_DELIVERY: "B2 - Delivery",
+        ProjectStage.B3_CLOSURE: "B3 - Closure",
+        ProjectStage.CANCELLED: "Cancelled",
     }
 
-    id = models.CharField(max_length=5, unique=True,primary_key=True, verbose_name="ID", help_text="The primary project ID, for example: P001, P123, or P999")
+    id = models.CharField(
+        max_length=5, unique=True, primary_key=True, verbose_name="ID", help_text="The primary project ID, for example: P001, P123, or P999"
+    )
     name = models.CharField(max_length=255, verbose_name="Name", help_text="The name of the project, not including the project ID.")
     initiative_id = models.CharField(unique=True, verbose_name="Initiative ID", help_text="")
     stage = models.PositiveSmallIntegerField(choices=PROJECT_STAGE_CHOICES, verbose_name="Stage", default=ProjectStage.UNKNOWN)

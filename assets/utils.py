@@ -26,6 +26,7 @@ def get_seol_assets():
     if seol_tags.exists():
         return Asset.objects.filter(tags__in=seol_tags)
 
+
 def alias_get_or_create(aliases: list) -> tuple[Asset, bool]:
     """
     Get or Create an asset based on the list of aliases for that asset.

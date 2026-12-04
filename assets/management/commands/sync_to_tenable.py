@@ -67,7 +67,7 @@ class Command(BaseCommand):
             # If it's a valid asset, add or update it the asset and any associated vulns
             if self.passes_filter(asset):
                 found_asset, created = Asset.all_states.get_or_create(tenable_id=asset["id"])
-                if found_asset.is_active(): # Ignores decommissioned assets
+                if found_asset.is_active():  # Ignores decommissioned assets
                     found_asset.update_from_raw_data(tenable_data=asset, vuln_data=vulns.get(found_asset.tenable_id, []))
                     if created:
                         self.logger.info(

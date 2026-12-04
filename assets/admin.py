@@ -11,7 +11,7 @@ from django.utils.translation import gettext_lazy as _, ngettext
 from assets.enum_library import Severity, SeverityMT, State
 from assets.exports import export_asset_vulns, export_vulns
 from assets.models import Asset, AssetTag, AssetTagCategory, Repository, Vulnerability, Project
-from itassets.admin_filters import DROPDOWN_TEMPLATE, DropdownFilterAllValues, DropdownFilterRelatedOnly, DropdownFilterChoices
+from itassets.admin_filters import DROPDOWN_TEMPLATE, DropdownFilterAllValues, DropdownFilterRelatedOnly
 from itsystems.models import ITSystemRecord
 
 
@@ -138,8 +138,7 @@ class VulnerabilityAdmin(admin.ModelAdmin):
         def lookups(self, request, model_admin):
             filter_list = [("any", "Not Empty")]
             for proj in (
-                Project.objects.\
-                prefetch_related("systems","systems__related_assets")\
+                Project.objects.prefetch_related("systems", "systems__related_assets")
                 .filter(systems__related_assets__isnull=False)
                 .filter(systems__related_assets__total_vulns__gt=0)
                 .distinct()
@@ -200,9 +199,9 @@ class VulnerabilityAdmin(admin.ModelAdmin):
 
         def queryset(self, request, queryset):
             if self.value() == "T":
-                return queryset.filter(plugin__contains={"has_patch":True})
+                return queryset.filter(plugin__contains={"has_patch": True})
             elif self.value() == "F":
-                return queryset.filter(plugin__contains={"has_patch":False})
+                return queryset.filter(plugin__contains={"has_patch": False})
 
     class SeverityFilter(admin.SimpleListFilter):
         """
@@ -402,12 +401,7 @@ class VulnerabilityAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
-        return qs\
-            .prefetch_related(
-                "asset",
-                "asset__systems",
-                "asset__tags")\
-            .prefetch_related("asset__systems")
+        return qs.prefetch_related("asset", "asset__systems", "asset__tags").prefetch_related("asset__systems")
 
     search_fields = (
         "asset__name",
@@ -599,12 +593,8 @@ class AssetAdmin(admin.ModelAdmin):
 
         def lookups(self, request, model_admin):
             filter_list = [("any", "Not Empty")]
-            for sys in ( 
-                ITSystemRecord.objects\
-                    .prefetch_related("related_assets")\
-                    .exclude(related_assets=None)
-                    .distinct()
-                    .order_by("system_id")
+            for sys in (
+                ITSystemRecord.objects.prefetch_related("related_assets").exclude(related_assets=None).distinct().order_by("system_id")
             ):
                 filter_list.append((sys.pk, _(str(sys))))
 
@@ -621,7 +611,6 @@ class AssetAdmin(admin.ModelAdmin):
                 else:
                     return queryset.filter(systems__pk__iexact=self.value()).distinct()
 
-
     class ProjectFilter(admin.SimpleListFilter):
         """
         Related only filter for Projects, but includse a "Not Empty" option, which filters out empty options
@@ -633,10 +622,9 @@ class AssetAdmin(admin.ModelAdmin):
 
         def lookups(self, request, model_admin):
             filter_list = [("any", "Not Empty")]
-            for proj in ( 
-                Project.objects\
-                    .prefetch_related("systems","systems__related_assets")\
-                    .filter(systems__related_assets__isnull=False)
+            for proj in (
+                Project.objects.prefetch_related("systems", "systems__related_assets")
+                .filter(systems__related_assets__isnull=False)
                 .distinct()
                 .order_by("id")
             ):
@@ -776,12 +764,7 @@ class AssetAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         """Retrieves all assets regardless of the state"""
-        qs = Asset.all_states\
-            .prefetch_related(
-                "contacts",
-                "systems",
-                "tags")\
-            .all()
+        qs = Asset.all_states.prefetch_related("contacts", "systems", "tags").all()
         ordering = self.get_ordering(request)
         if ordering:
             qs = qs.order_by(*ordering)
@@ -801,22 +784,22 @@ class AssetAdmin(admin.ModelAdmin):
     @admin.action(permissions=["vuln"], description="Export actionable Vulns - Technical")
     def asset_export_as_csv_technical(self, request, queryset):
         """Exports all assets with their vulnerabilities as a csv"""
-        return export_vulns_action(queryset=queryset, export_mode = "A")
+        return export_vulns_action(queryset=queryset, export_mode="A")
 
     @admin.action(permissions=["vuln"], description="Export actionable critical Vulns - Technical")
     def asset_export_critical_as_csv_technical(self, request, queryset):
         """Exports all assets with their critical vulnerabilities as a csv"""
-        return export_vulns_action(queryset=queryset, critical_only=True, export_mode = "A")
+        return export_vulns_action(queryset=queryset, critical_only=True, export_mode="A")
 
     @admin.action(permissions=["vuln"], description="Export actionable Vulns - Simple")
     def asset_export_as_csv_simple(self, request, queryset):
         """Exports all assets with their vulnerabilities as a csv, but simplified for tech custodians"""
-        return export_vulns_action(queryset=queryset, simple=True, export_mode = "A")
+        return export_vulns_action(queryset=queryset, simple=True, export_mode="A")
 
     @admin.action(permissions=["vuln"], description="Export actionable critical Vulns - Simple")
     def asset_export_critical_as_csv_simple(self, request, queryset):
         """Exports all assets with their critical vulnerabilities as a csv, but simplified for tech custodians"""
-        return export_vulns_action(queryset=queryset, critical_only=True, simple=True, export_mode = "A")
+        return export_vulns_action(queryset=queryset, critical_only=True, simple=True, export_mode="A")
 
     @admin.action(permissions=["delete"], description="Decommission selected assets")
     def decommission_asset(self, request, queryset):
@@ -914,7 +897,7 @@ class AssetAdmin(admin.ModelAdmin):
         "last_seen",
     )
 
-    search_fields = ("name", "description","notes", "contacts__email", "systems__system_id", "systems__name","tags__name", "os_list")
+    search_fields = ("name", "description", "notes", "contacts__email", "systems__system_id", "systems__name", "tags__name", "os_list")
     search_help_text = "Search by name, description, notes, OS, contact, IT System, or tag"
 
     autocomplete_fields = (
@@ -938,7 +921,7 @@ class AssetAdmin(admin.ModelAdmin):
         "ipv4s",
         "operating_systems",
         "status",
-        "associated_projects"
+        "associated_projects",
     )
 
     fieldsets = (
@@ -995,7 +978,7 @@ class AssetAdmin(admin.ModelAdmin):
             },
         ),
     )
-    
+
 
 # ==========================================
 #           Helper functions

@@ -18,7 +18,16 @@ from django.db.utils import IntegrityError
 
 from itassets.utils import get_next_pages, get_previous_pages
 from .models import ITSystemRecord, Status, Division, Seasonality, Availability, Sensitivity, SystemType, DepartmentUser
-from .utils import export_csv, import_csv, get_or_none, replace_contact, edit_record_from_dict, get_unique_users, export_quarterly_csv, export_projects_csv
+from .utils import (
+    export_csv,
+    import_csv,
+    get_or_none,
+    replace_contact,
+    edit_record_from_dict,
+    get_unique_users,
+    export_quarterly_csv,
+    export_projects_csv,
+)
 
 
 class ITSystemsRegister(LoginRequiredMixin, ListView):
@@ -135,20 +144,18 @@ class ITSystemsRegister(LoginRequiredMixin, ListView):
         return context
 
     def get_queryset(self):
-        queryset = ITSystemRecord.objects\
-            .select_related(
-                "status",
-                "division",
-                "seasonality",
-                "availability",
-                "sensitivity",
-                "system_type",
-                "business_service_owner",
-                "system_owner",
-                "technology_custodian",
-                "information_custodian"
-                )\
-            .all()
+        queryset = ITSystemRecord.objects.select_related(
+            "status",
+            "division",
+            "seasonality",
+            "availability",
+            "sensitivity",
+            "system_type",
+            "business_service_owner",
+            "system_owner",
+            "technology_custodian",
+            "information_custodian",
+        ).all()
 
         # Filter out decommisioned and (if required) drafts
         excluded = ["Decommissioned"]
@@ -285,17 +292,14 @@ class ExportRegisterAsCSV(LoginRequiredMixin, View):
         export_csv(response)
         return response
 
+
 class ExportQuarterlyAsCSV(LoginRequiredMixin, View):
     """A custom view to return a representation of the IT Systems Register as a csv"""
 
     def get(self, request, *args, **kwargs):
         # Creates a http response to hold the CSV
         attachment_header = (
-            'attachment; filename="quarterly_export_'
-            + str(date.today().isoformat())
-            + "_"
-            + str(datetime.now().strftime("%H%M"))
-            + '.csv"'
+            'attachment; filename="quarterly_export_' + str(date.today().isoformat()) + "_" + str(datetime.now().strftime("%H%M")) + '.csv"'
         )
         response = HttpResponse(content_type="text/csv", headers={"Content-Disposition": attachment_header})
         # Writes register to the response as a CSV
@@ -309,16 +313,13 @@ class ExportProjectsAsCSV(LoginRequiredMixin, View):
     def get(self, request, *args, **kwargs):
         # Creates a http response to hold the CSV
         attachment_header = (
-            'attachment; filename="projects_'
-            + str(date.today().isoformat())
-            + "_"
-            + str(datetime.now().strftime("%H%M"))
-            + '.csv"'
+            'attachment; filename="projects_' + str(date.today().isoformat()) + "_" + str(datetime.now().strftime("%H%M")) + '.csv"'
         )
         response = HttpResponse(content_type="text/csv", headers={"Content-Disposition": attachment_header})
         # Writes register to the response as a CSV
         export_projects_csv(response)
         return response
+
 
 class ImportRegisterChangesFromCSV(LoginRequiredMixin, PermissionRequiredMixin, View):
     """A custom view to allow the user to import changes to the IT Systems Register via a csv"""
@@ -373,8 +374,7 @@ class ITSystemRecordAPIResource(View):
                 register = None
         else:
             queryset = (
-                ITSystemRecord.objects\
-                .select_related(
+                ITSystemRecord.objects.select_related(
                     "status",
                     "division",
                     "seasonality",
@@ -384,9 +384,9 @@ class ITSystemRecordAPIResource(View):
                     "business_service_owner",
                     "system_owner",
                     "technology_custodian",
-                    "information_custodian"
-                    )\
-                .order_by("system_id")\
+                    "information_custodian",
+                )
+                .order_by("system_id")
                 .all()
             )
             register = [record.to_dict() for record in queryset]

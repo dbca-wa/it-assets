@@ -4,7 +4,7 @@ from django.views.decorators.cache import cache_control
 from django.conf import settings
 from django.http import JsonResponse, HttpResponseForbidden
 
-from assets.models import Asset, AssetTag, AssetTagCategory, Vulnerability
+from assets.models import Asset, Vulnerability
 from assets.enum_library import Severity, SeverityMT, State
 
 
@@ -21,12 +21,7 @@ class AssetAPIResource(View):
         if not request.user.has_perm("assets.view_asset"):
             return HttpResponseForbidden("You do not have permission to view this resource")
         else:
-            queryset = Asset.all_states\
-                .prefetch_related(
-                    "systems",
-                    "contacts",
-                    "tags")\
-                .all()
+            queryset = Asset.all_states.prefetch_related("systems", "contacts", "tags").all()
 
             # Queryset filtering.
             # By State - defaults to showing only active
@@ -52,13 +47,12 @@ class AssetAPIResource(View):
 
             if "tag" in self.request.GET:
                 vals = self.request.GET["tag"].split(".")
-                if len(vals)==2:
+                if len(vals) == 2:
                     queryset = queryset.filter(tags__category__name=vals[0], tags__name=vals[1])
-                elif len(vals)==1:
+                elif len(vals) == 1:
                     queryset = queryset.filter(tags__category__name=vals[0])
                 else:
                     queryset = Asset.objects.none()
-
 
             # post-filter ordering for efficiency
             queryset = queryset.distinct().order_by("-total_active_vulns", "-total_critical_vulns", "name")
@@ -118,11 +112,7 @@ class VulnerabilityAPIResource(View):
             return HttpResponseForbidden("You do not have permission to view this resource")
         else:
             queryset = (
-                Vulnerability.objects.select_related("asset")\
-                    .prefetch_related(
-                        "asset__tags",
-                        "asset__systems")\
-                    .all()
+                Vulnerability.objects.select_related("asset").prefetch_related("asset__tags", "asset__systems").all()
             )  # Queryset filtering.
             # By finding_id
             if "finding_id" in kwargs and kwargs["finding_id"]:
@@ -166,9 +156,9 @@ class VulnerabilityAPIResource(View):
             # by asset tag
             if "asset_tag" in self.request.GET:
                 vals = self.request.GET["asset_tag"].split(".")
-                if len(vals)==2:
+                if len(vals) == 2:
                     queryset = queryset.filter(asset__tags__category__name=vals[0], asset__tags__name=vals[1])
-                elif len(vals)==1:
+                elif len(vals) == 1:
                     queryset = queryset.filter(asset__tags__category__name=vals[0])
                 else:
                     queryset = Vulnerability.objects.none()
@@ -176,7 +166,7 @@ class VulnerabilityAPIResource(View):
             # by has_patch
             if "has_patch" in self.request.GET:
                 has_patch_val = self.request.GET["has_patch"].upper() == "TRUE"
-                queryset = queryset.filter(plugin__contains={"has_patch":has_patch_val})
+                queryset = queryset.filter(plugin__contains={"has_patch": has_patch_val})
 
             # by it system code
             if "it_system" in self.request.GET:

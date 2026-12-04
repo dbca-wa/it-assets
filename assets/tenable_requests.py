@@ -37,7 +37,7 @@ class TenableExporter:
         download_headers: dict | None = None,
         alt_export_url: str | None = None,
     ) -> None:
-        self.logging_name = logging_name # Mandatory for logs
+        self.logging_name = logging_name  # Mandatory for logs
         self.base_url = base_url  # Mandatory
         self.export_payload = export_payload  # Mandatory
         self.alt_export_url = alt_export_url  # Optional
@@ -89,7 +89,7 @@ def tenable_export_assets() -> list:
     return tenable_export(
         # Pass through a TenableExporter populated for the asset endpoints
         TenableExporter(
-            logging_name = "Assets and Web Apps",
+            logging_name="Assets and Web Apps",
             base_url="https://cloud.tenable.com/assets/export",
             alt_export_url="https://cloud.tenable.com/assets/v2/export",
             export_payload={
@@ -97,8 +97,8 @@ def tenable_export_assets() -> list:
                 "include_open_ports": False,
                 "chunk_size": 1000,
                 "filters": {
-                    "types": ["host","webapp"],
-                },  
+                    "types": ["host", "webapp"],
+                },
             },
         )
     )
@@ -111,7 +111,7 @@ def tenable_export_vulns() -> list:
     return tenable_export(
         # Pass through a TenableExporter populated for the vulnerability endpoints
         TenableExporter(
-            logging_name = "Asset Vulns",
+            logging_name="Asset Vulns",
             base_url="https://cloud.tenable.com/vulns/export",
             export_payload={
                 "include_unlicensed": True,
@@ -204,7 +204,9 @@ def tenable_export(exporter: TenableExporter) -> list:
                         LOGGER.warning(f"Attempt [{i}/{limit}]: Failed to export - Empty return value from status check")
                         break
             except requests.exceptions.HTTPError as exc:
-                LOGGER.warning(f"Attempt [{i}/{limit}]: Failed to export {exporter.logging_name} - exception raised during status check", exc_info=exc)
+                LOGGER.warning(
+                    f"Attempt [{i}/{limit}]: Failed to export {exporter.logging_name} - exception raised during status check", exc_info=exc
+                )
                 break
 
     # Downloads export chunks
