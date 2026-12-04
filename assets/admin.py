@@ -138,7 +138,9 @@ class VulnerabilityAdmin(admin.ModelAdmin):
         def lookups(self, request, model_admin):
             filter_list = [("any", "Not Empty")]
             for proj in (
-                Project.objects.filter(systems__related_assets__isnull=False)
+                Project.objects.\
+                prefetch_related("systems","systems__related_assets")\
+                .filter(systems__related_assets__isnull=False)
                 .filter(systems__related_assets__total_vulns__gt=0)
                 .distinct()
                 .order_by("id")
@@ -787,7 +789,7 @@ class AssetAdmin(admin.ModelAdmin):
         return qs
 
     # Base filters - Dynamic tag filters are appended to this
-    list_filter_base = (StatusFilter, ITSystemRegisterFilter,ProjectFilter, HasVulnsFilter, LastSeenFilter, ("os", DropdownFilterAllValues))
+    list_filter_base = (StatusFilter, ITSystemRegisterFilter, HasVulnsFilter, LastSeenFilter, ("os", DropdownFilterAllValues))
 
     # =================================
     #       Export actions & Config
