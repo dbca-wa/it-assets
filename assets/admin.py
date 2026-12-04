@@ -321,7 +321,6 @@ class VulnerabilityAdmin(admin.ModelAdmin):
     # Set filters
     list_filter = (
         ITSystemRegisterFilter,
-        ProjectFilter,
         ("asset", DropdownFilterRelatedOnly),
         AssetTypeFilter,
         StateFilter,
