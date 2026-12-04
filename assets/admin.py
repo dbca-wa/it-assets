@@ -402,7 +402,10 @@ class VulnerabilityAdmin(admin.ModelAdmin):
     def get_queryset(self, request):
         qs = super().get_queryset(request)
         return qs\
-            .prefetch_related("asset")\
+            .prefetch_related(
+                "asset",
+                "asset__systems",
+                "asset__tags")\
             .prefetch_related("asset__systems")
 
     search_fields = (
@@ -596,9 +599,11 @@ class AssetAdmin(admin.ModelAdmin):
         def lookups(self, request, model_admin):
             filter_list = [("any", "Not Empty")]
             for sys in ( 
-                ITSystemRecord.objects.exclude(related_assets=None)
-                .distinct()
-                .order_by("system_id")
+                ITSystemRecord.objects\
+                    .prefetch_related("related_assets")\
+                    .exclude(related_assets=None)
+                    .distinct()
+                    .order_by("system_id")
             ):
                 filter_list.append((sys.pk, _(str(sys))))
 
@@ -628,7 +633,9 @@ class AssetAdmin(admin.ModelAdmin):
         def lookups(self, request, model_admin):
             filter_list = [("any", "Not Empty")]
             for proj in ( 
-                Project.objects.filter(systems__related_assets__isnull=False)
+                Project.objects\
+                    .prefetch_related("systems","systems__related_assets")\
+                    .filter(systems__related_assets__isnull=False)
                 .distinct()
                 .order_by("id")
             ):
@@ -692,7 +699,7 @@ class AssetAdmin(admin.ModelAdmin):
             filter_list = []
 
             tag_category, _c = AssetTagCategory.objects.get_or_create(name=self.category)
-            tag_vals = AssetTag.objects.filter(category=tag_category).order_by("name")
+            tag_vals = AssetTag.objects.select_related("category").filter(category=tag_category).order_by("name")
             if len(tag_vals) > 1:
                 filter_list.append(("any", "Not Empty"))
             for tag in tag_vals:
@@ -769,9 +776,10 @@ class AssetAdmin(admin.ModelAdmin):
     def get_queryset(self, request):
         """Retrieves all assets regardless of the state"""
         qs = Asset.all_states\
-            .prefetch_related("contacts")\
-            .prefetch_related("systems")\
-            .prefetch_related("tags")\
+            .prefetch_related(
+                "contacts",
+                "systems",
+                "tags")\
             .all()
         ordering = self.get_ordering(request)
         if ordering:

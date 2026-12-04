@@ -22,9 +22,10 @@ class AssetAPIResource(View):
             return HttpResponseForbidden("You do not have permission to view this resource")
         else:
             queryset = Asset.all_states\
-                .prefetch_related("systems")\
-                .prefetch_related("contacts")\
-                .prefetch_related("tags")\
+                .prefetch_related(
+                    "systems",
+                    "contacts",
+                    "tags")\
                 .all()
 
             # Queryset filtering.
@@ -118,8 +119,9 @@ class VulnerabilityAPIResource(View):
         else:
             queryset = (
                 Vulnerability.objects.select_related("asset")\
-                    .prefetch_related("asset__tags")\
-                    .prefetch_related("asset__systems")\
+                    .prefetch_related(
+                        "asset__tags",
+                        "asset__systems")\
                     .all()
             )  # Queryset filtering.
             # By finding_id
