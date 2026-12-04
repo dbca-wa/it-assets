@@ -445,6 +445,21 @@ class VulnerabilityAdminTestCase(DepartmentAssetsAdminTestCase):
         resp = self.client.get(url)
         self.assert_contains_none(resp)
 
+    def test_has_patch_filter(self):
+        """
+        Tests that has_patch can be used to accurately filter assets
+        """
+
+        url = reverse("service_desk_admin:assets_vulnerability_changelist", query={"has_patch": "T"})
+        patch_resp = self.client.get(url)
+        patch_vulns = Vulnerability.objects.filter(plugin__contains={"has_patch": True})
+        url = reverse("service_desk_admin:assets_vulnerability_changelist", query={"has_patch": "F"})
+        nopatch_resp = self.client.get(url)
+        nopatch_vulns = Vulnerability.objects.filter(plugin__contains={"has_patch": False})
+
+        self.assert_contains_only(patch_resp, patch_vulns)
+        self.assert_contains_only(nopatch_resp, nopatch_vulns)
+
     def test_asset_type_filter(self):
         """
         Tests that vulns can be accurately filtered by their asset's type

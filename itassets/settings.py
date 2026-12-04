@@ -345,6 +345,7 @@ TENABLE_CLOUD_SECURITY_SECRET = env("TENABLE_CLOUD_SECURITY_SECRET", None)
 # Tenable export settings
 TENABLE_EXPORT_CHECK_DELAY = env("TENABLE_EXPORT_CHECK_DELAY", 10)
 TENABLE_EXPORT_STATUS_CHECK_LIMIT = env("TENABLE_EXPORT_STATUS_CHECK_LIMIT", 40)
+TENABLE_EXPORT_DEVICE_TAG_BLACKLIST = env("TENABLE_EXPORT_DEVICES_TO_EXPORT", "User Device,New Device,Edge Firewall,Security Test").split(",") # comma-separated list of device tags to exclude during sync
 
 # Vulnerability settings
 VULN_LAST_SEEN_LIMIT = env("VULN_LAST_SEEN_LIMIT", 30)

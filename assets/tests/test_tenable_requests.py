@@ -12,7 +12,7 @@ class TenableRequestsTestCase(TestCase):
         logging.disable(logging.CRITICAL)
 
     def test_api_key_header(self):
-        exporter = TenableExporter(base_url="https://cloud.tenable.com/assets/export", export_payload={})
+        exporter = TenableExporter(logging_name="test", base_url="https://cloud.tenable.com/assets/export", export_payload={})
         self.assertEqual(exporter.export_headers["X-ApiKeys"], "accessKey=test-access-key;secretKey=test-secret-key")
         self.assertEqual(exporter.check_headers["X-ApiKeys"], "accessKey=test-access-key;secretKey=test-secret-key")
 

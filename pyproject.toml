@@ -1,6 +1,6 @@
 [project]
 name = "itassets"
-version = "2.5.34"
+version = "2.5.39"
 description = "DBCA IT assets (both physical and knowledge-based) management system"
 authors = [
   { name = "Ashley Felton", email = "ashley.felton@dbca.wa.gov.au" },
@@ -11,12 +11,12 @@ license = "Apache-2.0"
 requires-python = ">=3.13,<4.0"
 dependencies = [
   "django==5.2.17",
-  "psycopg[binary,pool]==3.3.8",
+  "psycopg[binary,pool]==3.3.9",
   "dbca-utils==3.0.16",
   "django-extensions==4.1",
   "python-dotenv==1.2.4",
   "dj-database-url==3.1.2",
-  "gunicorn[fast]==26.2.0",
+  "gunicorn[fast]==27.0.1",
   "unicodecsv==0.14.1",
   "python-dateutil==4.0.0",
   "webtemplate-dbca==1.9.1",
@@ -24,12 +24,12 @@ dependencies = [
   "msal==1.39.0",
   "whitenoise[brotli]==6.12.0",
   "xlsxwriter==3.3.1",
-  "sentry-sdk[django]==2.74.0",
+  "sentry-sdk[django]==2.75.0",
   "redis==8.1.0",
   "django-storages[azure]==1.14.6",
   "paramiko==5.1.0",
   "pygithub==2.10.0",
-  "django-reversion==6.5.1",
+  "django-reversion==6.5.2",
 ]
 
 [dependency-groups]

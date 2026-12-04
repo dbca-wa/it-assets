@@ -67,16 +67,16 @@ class Command(BaseCommand):
             # If it's a valid asset, add or update it the asset and any associated vulns
             if self.passes_filter(asset):
                 found_asset, created = Asset.all_states.get_or_create(tenable_id=asset["id"])
-                if found_asset.is_active(): # Ignores decommissioned assets
+                if found_asset.is_active():  # Ignores decommissioned assets
                     found_asset.update_from_raw_data(tenable_data=asset, vuln_data=vulns.get(found_asset.tenable_id, []))
                     if created:
                         self.logger.info(
-                            f"[{count}/{total}]: CREATED asset {found_asset.pk} - {found_asset.name or ''} | Vulns [{len(found_asset.get_vulns())}]"
+                            f"[{count}/{total}]: CREATED asset {found_asset.pk} - {found_asset.name or ''} | Vulns [{found_asset.total_vulns}]"
                         )
                         assets_created += 1
                     else:
                         self.logger.info(
-                            f"[{count}/{total}]: UPDATED asset {found_asset.pk} - {found_asset.name or ''} | Vulns [{len(found_asset.get_vulns())}]"
+                            f"[{count}/{total}]: UPDATED asset {found_asset.pk} - {found_asset.name or ''} | Vulns [{found_asset.total_vulns}]"
                         )
                         assets_updated += 1
                 else:
@@ -92,11 +92,11 @@ class Command(BaseCommand):
         Checks if the asset passes an arbitrary filter set by business rules.
         Current applied business rules:
             - The asset must have a device tag, or be collected via web app scan
-            - If the asset has a device tag, it must not be a user device, new device, or edge firewall
+            - If the asset has a device tag, it must not be on the device tag blacklist
         """
 
         valid = None
-        filtered_devices = ["User Device", "New Device", "Edge Firewall"]
+        filtered_devices = settings.TENABLE_EXPORT_DEVICE_TAG_BLACKLIST
         if "webapp" in str(asset.get("types")):
             valid = True
         else:
@@ -141,7 +141,7 @@ class Command(BaseCommand):
         age_limit = settings.VULN_LAST_SEEN_LIMIT
         self.logger.info(f"Pruning vulns older than {age_limit} days")
         aged_out_vulns = Vulnerability.objects.filter(last_found__lte=now() - timedelta(days=age_limit))
-        deleted = len(aged_out_vulns)
+        deleted = aged_out_vulns.count()
         if aged_out_vulns.exists():
             aged_out_vulns.delete()
             self.logger.info(f"Pruned {deleted} vulns")

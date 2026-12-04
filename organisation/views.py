@@ -15,8 +15,6 @@ from itassets.utils import get_next_pages, get_previous_pages
 from .models import CostCentre, DepartmentUser, Location
 from .reports import department_user_export, user_account_export
 from .ascender import ascender_user_import, AccountProvisioningError
-from .enum_library import AccountType
-
 
 class AddressBook(LoginRequiredMixin, ListView):
     template_name = "organisation/address_book.html"

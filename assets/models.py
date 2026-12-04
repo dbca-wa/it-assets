@@ -14,7 +14,7 @@ from github import Github
 
 from dbca_utils.models import ActiveMixin
 from assets.enum_library import Severity, SeverityMT, State
-from itsystems.models import ITSystemRecord
+from itsystems.models import ITSystemRecord, Project
 from organisation.models import DepartmentUser
 
 
@@ -48,7 +48,7 @@ class AssetTagCategory(models.Model):
         return AssetTagCategory.objects.get_or_create(name="Misc.")[0].pk
 
     def number_of_values(self) -> int:
-        return len(self.tag_values.all())
+        return self.tag_values.all().count()
 
     def __str__(self) -> str:
         return self.name
@@ -76,7 +76,7 @@ class AssetTag(models.Model):
     )
 
     def number_of_tagged_assets(self) -> int:
-        return len(self.tagged_assets.all())
+        return self.tagged_assets.all().count()
 
     def __str__(self) -> str:
         return f"{self.category.name}: {self.name}"
@@ -95,6 +95,13 @@ class Asset(ActiveMixin):
     class Meta(ActiveMixin.Meta):
         verbose_name = "Asset"
         verbose_name_plural = "Assets"
+        indexes = [
+            models.Index(fields=["effective_to", "-total_active_vulns", "-total_critical_vulns", "name"], name="admin_default_index"),
+            models.Index(fields=["-total_active_vulns", "-total_critical_vulns", "name"], name="api_default_index"),
+            models.Index(fields=["effective_to"], name="status_index"),
+            models.Index(fields=["name"], name="name_index"),
+            models.Index(fields=["last_seen"], name="last_seen_index"),
+        ]
 
     tenable_id = models.CharField(max_length=255, unique=True, verbose_name="tenable_id", editable=False)
     name = models.CharField(max_length=255, unique=False, null=True, blank=True, verbose_name="Name")
@@ -113,7 +120,7 @@ class Asset(ActiveMixin):
         blank=True,
         verbose_name="Associated IT Systems",
         related_name="related_assets",
-        help_text="IT Systems that use this asset",
+        help_text="IT Systems associated with this asset",
     )
     os = models.CharField(
         max_length=255,
@@ -187,6 +194,16 @@ class Asset(ActiveMixin):
     def associated_systems(self) -> str:
         """Provides a string representation of all associated IT Systems"""
         return ", ".join([str(s) for s in self.systems.all().order_by("system_id")])
+
+    @property
+    def projects(self):
+        """Provides all associated Projects"""
+        return Project.objects.filter(systems__in=self.systems.all()).order_by("id")
+
+    @property
+    def associated_projects(self) -> str:
+        """Provides a string representation of all associated Projects"""
+        return ", ".join([str(s) for s in self.projects])
 
     @property
     def operating_system(self) -> str:
@@ -444,12 +461,13 @@ class Asset(ActiveMixin):
         Refreshes total_vulns, total_active_vulns, and total_critical_vulns.
         """
         total_vulns = self.vulns.all()
-        self.total_vulns = len(total_vulns)
         active_vulns = (
             total_vulns.exclude(state=State.FIXED).exclude(severity_modification_type=SeverityMT.ACCEPTED).exclude(severity=Severity.INFO)
         )
-        self.total_active_vulns = len(active_vulns)
-        self.total_critical_vulns = len(active_vulns.filter(severity=Severity.CRITICAL))
+
+        self.total_vulns = total_vulns.count()
+        self.total_active_vulns = active_vulns.count()
+        self.total_critical_vulns = active_vulns.filter(severity=Severity.CRITICAL).count()
 
     def __str__(self) -> str:
         """
@@ -466,6 +484,10 @@ class Vulnerability(models.Model):
     class Meta:
         verbose_name = "Vulnerability"
         verbose_name_plural = "Vulnerabilities"
+        indexes = [
+            models.Index(fields=["-last_found", "-severity"]),  # Admin & API default view
+            models.Index(fields=["-last_found"]),
+        ]
 
     # Choices for fields
     SEVERITY_CHOICES = {
@@ -629,6 +651,7 @@ class Vulnerability(models.Model):
         return f"""
 Asset: {self.asset_name}
 Systems: {self.asset.associated_systems}
+Projects: {self.asset.associated_projects}
 
 Severity: {self.get_severity_display()}
 State: {self.get_state_display()}
@@ -657,6 +680,7 @@ Solution:
         return format_html(
             """<h3>{}</h3><br>
 <b>Systems:</b> {}<br>
+<b>Projects:</b> {}<br>
 <br><hr><br>
 <b>Severity:</b> {}<br>
 <b>State:</b> {}<br>
@@ -669,6 +693,7 @@ Solution:
 <b>Solution:</b><br>{}<br>""",
             self.asset_name,
             self.asset.associated_systems,
+            self.asset.associated_projects,
             self.get_severity_display(),
             self.get_state_display(),
             self.get_severity_modification_type_display(),

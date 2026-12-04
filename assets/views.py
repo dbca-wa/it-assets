@@ -4,7 +4,7 @@ from django.views.decorators.cache import cache_control
 from django.conf import settings
 from django.http import JsonResponse, HttpResponseForbidden
 
-from assets.models import Asset, AssetTag, Vulnerability
+from assets.models import Asset, Vulnerability
 from assets.enum_library import Severity, SeverityMT, State
 
 
@@ -21,7 +21,7 @@ class AssetAPIResource(View):
         if not request.user.has_perm("assets.view_asset"):
             return HttpResponseForbidden("You do not have permission to view this resource")
         else:
-            queryset = Asset.all_states.prefetch_related("systems").prefetch_related("contacts").prefetch_related("tags").all()
+            queryset = Asset.all_states.prefetch_related("systems", "contacts", "tags").all()
 
             # Queryset filtering.
             # By State - defaults to showing only active
@@ -41,19 +41,18 @@ class AssetAPIResource(View):
             # By OS
             if "os" in self.request.GET:
                 queryset = queryset.filter(os__icontains=self.request.GET["os"])
-            # By tag - case insensistive exact instead of os & name's "contains"
-            if "tag_category" in self.request.GET and "tag" in self.request.GET:  # By tag within a specific category
-                found_tag = AssetTag.objects.filter(
-                    category__name__iexact=self.request.GET["tag_category"], name__iexact=self.request.GET["tag"]
-                )
-                if found_tag.exists():
-                    queryset = queryset.filter(tags=found_tag.first())
+            # by it system code
+            if "it_system" in self.request.GET:
+                queryset = queryset.filter(systems__system_id=self.request.GET["it_system"])
+
+            if "tag" in self.request.GET:
+                vals = self.request.GET["tag"].split(".")
+                if len(vals) == 2:
+                    queryset = queryset.filter(tags__category__name=vals[0], tags__name=vals[1])
+                elif len(vals) == 1:
+                    queryset = queryset.filter(tags__category__name=vals[0])
                 else:
                     queryset = Asset.objects.none()
-            elif "tag_category" in self.request.GET:  # By any tag inside a tag category
-                queryset = queryset.filter(tags__category__name__iexact=self.request.GET["tag_category"])
-            elif "tag" in self.request.GET:  # By a tag across any tag category
-                queryset = queryset.filter(tags__name__iexact=self.request.GET["tag"])
 
             # post-filter ordering for efficiency
             queryset = queryset.distinct().order_by("-total_active_vulns", "-total_critical_vulns", "name")
@@ -74,6 +73,7 @@ class AssetAPIResource(View):
                         "notes": asset.notes,
                         "contacts": [str(x) for x in asset.contacts.all()],
                         "systems": [str(x) for x in asset.systems.all()],
+                        # "projects": [str(x) for x in asset.projects.all()],
                         "operating_systems": asset.os_list,
                         "ipv4s": asset.ipv4_list,
                         "tags": [{"category": x.category.name, "tag": x.name} for x in asset.tags.all()],
@@ -112,7 +112,7 @@ class VulnerabilityAPIResource(View):
             return HttpResponseForbidden("You do not have permission to view this resource")
         else:
             queryset = (
-                Vulnerability.objects.select_related("asset").prefetch_related("asset__tags").prefetch_related("asset__systems").all()
+                Vulnerability.objects.select_related("asset").prefetch_related("asset__tags", "asset__systems").all()
             )  # Queryset filtering.
             # By finding_id
             if "finding_id" in kwargs and kwargs["finding_id"]:
@@ -131,8 +131,8 @@ class VulnerabilityAPIResource(View):
                     queryset = Vulnerability.objects.none()
 
             # By Severity mod type
-            if "severity_mod_type" in self.request.GET:
-                sev_md_val = self.request.GET["severity_mod_type"].upper()
+            if "severity_modification_type" in self.request.GET:
+                sev_md_val = self.request.GET["severity_modification_type"].upper()
                 if sev_md_val in self.SEVERITY_MOD_TYPE_LOOKUP:  # Standard severity mod type filter
                     queryset = queryset.filter(severity_modification_type=self.SEVERITY_MOD_TYPE_LOOKUP[sev_md_val])
                 elif sev_md_val.startswith("NOT_") and sev_md_val[4:] in self.SEVERITY_MOD_TYPE_LOOKUP:  # Exclusion filter
@@ -153,6 +153,21 @@ class VulnerabilityAPIResource(View):
             if "asset" in self.request.GET:
                 queryset = queryset.filter(asset__name__icontains=self.request.GET["asset"])
 
+            # by asset tag
+            if "asset_tag" in self.request.GET:
+                vals = self.request.GET["asset_tag"].split(".")
+                if len(vals) == 2:
+                    queryset = queryset.filter(asset__tags__category__name=vals[0], asset__tags__name=vals[1])
+                elif len(vals) == 1:
+                    queryset = queryset.filter(asset__tags__category__name=vals[0])
+                else:
+                    queryset = Vulnerability.objects.none()
+
+            # by has_patch
+            if "has_patch" in self.request.GET:
+                has_patch_val = self.request.GET["has_patch"].upper() == "TRUE"
+                queryset = queryset.filter(plugin__contains={"has_patch": has_patch_val})
+
             # by it system code
             if "it_system" in self.request.GET:
                 queryset = queryset.filter(asset__systems__system_id=self.request.GET["it_system"])
@@ -160,8 +175,6 @@ class VulnerabilityAPIResource(View):
             queryset = queryset.distinct().order_by(
                 "-last_found",
                 "-severity",
-                "first_found",
-                "asset__name",
             )
 
             if "tenable_data_only" in self.request.GET:
@@ -171,6 +184,8 @@ class VulnerabilityAPIResource(View):
                     {
                         "finding_id": vuln.finding_id,
                         "asset": vuln.asset_name,
+                        "systems": [str(x) for x in vuln.asset.systems.all()],
+                        # "projects": [str(x) for x in vuln.asset.projects.all()],
                         "state": vuln.get_state_display(),
                         "severity": vuln.get_severity_display(),
                         "severity_modification_type": vuln.get_severity_modification_type_display(),
@@ -206,6 +221,8 @@ class VulnerabilityAPIResource(View):
                     {
                         "finding_id": vuln.finding_id,
                         "asset": vuln.asset_name,
+                        "systems": [str(x) for x in vuln.asset.systems.all()],
+                        # "projects": [str(x) for x in vuln.asset.projects.all()],
                         "state": vuln.get_state_display(),
                         "severity": vuln.get_severity_display(),
                         "severity_modification_type": vuln.get_severity_modification_type_display(),
