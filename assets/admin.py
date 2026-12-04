@@ -403,7 +403,7 @@ class VulnerabilityAdmin(admin.ModelAdmin):
         qs = super().get_queryset(request)
         return qs\
             .prefetch_related("asset")\
-            .prefetch_related("asset__systems")\
+            .prefetch_related("asset__systems")
 
     search_fields = (
         "asset__name",

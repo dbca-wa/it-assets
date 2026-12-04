@@ -125,6 +125,10 @@ class ITSystemRecord(models.Model):
         verbose_name = "IT System"
         verbose_name_plural = "IT Systems"
 
+        indexes = [
+            models.Index(fields=["system_id"], name="default_index"),
+        ]
+
     @classmethod
     def get_model_fields(cls):
         """

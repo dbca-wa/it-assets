@@ -129,13 +129,26 @@ class ITSystemsRegister(LoginRequiredMixin, ListView):
             context["asc"] = "false"
 
         # Passes in pagination data
-        context["object_count"] = len(self.get_queryset())
+        context["object_count"] = self.get_queryset().count()
         context["previous_pages"] = get_previous_pages(context["page_obj"])
         context["next_pages"] = get_next_pages(context["page_obj"])
         return context
 
     def get_queryset(self):
-        queryset = ITSystemRecord.objects.all()
+        queryset = ITSystemRecord.objects\
+            .select_related(
+                "status",
+                "division",
+                "seasonality",
+                "availability",
+                "sensitivity",
+                "system_type",
+                "business_service_owner",
+                "system_owner",
+                "technology_custodian",
+                "information_custodian"
+                )\
+            .all()
 
         # Filter out decommisioned and (if required) drafts
         excluded = ["Decommissioned"]
@@ -360,9 +373,21 @@ class ITSystemRecordAPIResource(View):
                 register = None
         else:
             queryset = (
-                ITSystemRecord.objects.all()
-                .select_related("status", "division", "seasonality", "availability", "sensitivity", "system_type")
-                .order_by("system_id")
+                ITSystemRecord.objects\
+                .select_related(
+                    "status",
+                    "division",
+                    "seasonality",
+                    "availability",
+                    "sensitivity",
+                    "system_type",
+                    "business_service_owner",
+                    "system_owner",
+                    "technology_custodian",
+                    "information_custodian"
+                    )\
+                .order_by("system_id")\
+                .all()
             )
             register = [record.to_dict() for record in queryset]
 

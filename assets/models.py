@@ -96,10 +96,11 @@ class Asset(ActiveMixin):
         verbose_name = "Asset"
         verbose_name_plural = "Assets"
         indexes = [
-            models.Index(fields=["-total_active_vulns", "-total_critical_vulns", "name"]), #Admin default ordering
-            models.Index(fields=["effective_to"]), #Filtering status
-            models.Index(fields=["name"]),
-            models.Index(fields=["last_seen"]),
+            models.Index(fields=["effective_to","-total_active_vulns", "-total_critical_vulns", "name"], name="admin_default_index"),
+            models.Index(fields=["-total_active_vulns", "-total_critical_vulns", "name"], name="api_default_index"), 
+            models.Index(fields=["effective_to"], name="status_index"), 
+            models.Index(fields=["name"], name="name_index"),
+            models.Index(fields=["last_seen"], name="last_seen_index"), 
         ]
     tenable_id = models.CharField(max_length=255, unique=True, verbose_name="tenable_id", editable=False)
     name = models.CharField(max_length=255, unique=False, null=True, blank=True, verbose_name="Name")

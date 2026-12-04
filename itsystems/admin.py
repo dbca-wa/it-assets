@@ -110,6 +110,20 @@ class ITSystemRecordAdmin(VersionAdmin):
         itsystem_export_critical_as_csv_technical,
     ]
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related(
+                "status",
+                "division",
+                "seasonality",
+                "availability",
+                "sensitivity",
+                "system_type",
+                "business_service_owner",
+                "system_owner",
+                "technology_custodian",
+                "information_custodian"
+            )
+
     change_list_template = "admin/itsystems/itsystemrecord/change_list.html"
 
     ordering = ["system_id"]
