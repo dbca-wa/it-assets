@@ -5,7 +5,13 @@ from django.http import HttpResponse
 from django.utils.timezone import localtime as now
 
 from reversion.admin import VersionAdmin
-from itassets.admin_filters import DropdownFilterRelated, DropdownFilterRelatedOnly, DropdownFilterBoolean, DropdownFilterChoices, DROPDOWN_TEMPLATE
+from itassets.admin_filters import (
+    DropdownFilterRelated,
+    DropdownFilterRelatedOnly,
+    DropdownFilterBoolean,
+    DropdownFilterChoices,
+    DROPDOWN_TEMPLATE,
+)
 from assets.exports import export_itsystem_vulns, export_project_vulns
 from assets.enum_library import Severity
 from .models import ITSystemRecord, Division, Seasonality, Status, Sensitivity, SystemType, Availability, Project
@@ -109,6 +115,24 @@ class ITSystemRecordAdmin(VersionAdmin):
         itsystem_export_critical_as_csv_simple,
         itsystem_export_critical_as_csv_technical,
     ]
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .select_related(
+                "status",
+                "division",
+                "seasonality",
+                "availability",
+                "sensitivity",
+                "system_type",
+                "business_service_owner",
+                "system_owner",
+                "technology_custodian",
+                "information_custodian",
+            )
+        )
 
     change_list_template = "admin/itsystems/itsystemrecord/change_list.html"
 
@@ -276,9 +300,9 @@ class ITSystemRecordAdmin(VersionAdmin):
         ] + urls
         return urls
 
+
 @admin.register(Project)
 class ProjectAdmin(admin.ModelAdmin):
-
     # =================================
     #       Export actions & Config
     # =================================
@@ -306,7 +330,7 @@ class ProjectAdmin(admin.ModelAdmin):
     def project_export_critical_as_csv_simple(self, request, queryset):
         """Exports all projects with their critical vulnerabilities as a csv, but simplified for tech custodians"""
         return export_vulns_action(queryset=queryset, critical_only=True, simple=True, export_projects=True)
-    
+
     actions = [
         project_export_as_csv_technical,
         project_export_critical_as_csv_technical,
@@ -315,7 +339,7 @@ class ProjectAdmin(admin.ModelAdmin):
     ]
 
     readonly_fields = ("associated_systems",)
-    list_display = ("id","name","initiative_id","stage", "associated_systems")
+    list_display = ("id", "name", "initiative_id", "stage", "associated_systems")
 
     autocomplete_fields = ("systems",)
 
@@ -327,7 +351,7 @@ class ProjectAdmin(admin.ModelAdmin):
 
     search_help_text = "Search by ID, Name, or Initiative ID"
 
-    list_filter = (("stage",DropdownFilterChoices),("systems", DropdownFilterRelatedOnly))
+    list_filter = (("stage", DropdownFilterChoices), ("systems", DropdownFilterRelatedOnly))
 
     fieldsets = (
         (
@@ -344,13 +368,10 @@ class ProjectAdmin(admin.ModelAdmin):
         (
             "Associations",
             {
-                "fields": (
-                    "systems",
-                ),
+                "fields": ("systems",),
             },
         ),
     )
-
 
     def get_urls(self):
         urls = super().get_urls()

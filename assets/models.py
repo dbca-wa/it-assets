@@ -96,11 +96,13 @@ class Asset(ActiveMixin):
         verbose_name = "Asset"
         verbose_name_plural = "Assets"
         indexes = [
-            models.Index(fields=["-total_active_vulns", "-total_critical_vulns", "name"]), #Admin default ordering
-            models.Index(fields=["effective_to"]), #Filtering status
-            models.Index(fields=["name"]),
-            models.Index(fields=["last_seen"]),
+            models.Index(fields=["effective_to", "-total_active_vulns", "-total_critical_vulns", "name"], name="admin_default_index"),
+            models.Index(fields=["-total_active_vulns", "-total_critical_vulns", "name"], name="api_default_index"),
+            models.Index(fields=["effective_to"], name="status_index"),
+            models.Index(fields=["name"], name="name_index"),
+            models.Index(fields=["last_seen"], name="last_seen_index"),
         ]
+
     tenable_id = models.CharField(max_length=255, unique=True, verbose_name="tenable_id", editable=False)
     name = models.CharField(max_length=255, unique=False, null=True, blank=True, verbose_name="Name")
     aliases = models.JSONField(verbose_name="Alternate names", default=list, null=True, blank=True, editable=False)
@@ -444,10 +446,10 @@ class Asset(ActiveMixin):
         Refreshes total_vulns, total_active_vulns, and total_critical_vulns.
         """
         total_vulns = self.vulns.all()
-        active_vulns = total_vulns.exclude(state=State.FIXED)\
-            .exclude(severity_modification_type=SeverityMT.ACCEPTED)\
-            .exclude(severity=Severity.INFO)
-        
+        active_vulns = (
+            total_vulns.exclude(state=State.FIXED).exclude(severity_modification_type=SeverityMT.ACCEPTED).exclude(severity=Severity.INFO)
+        )
+
         self.total_vulns = total_vulns.count()
         self.total_active_vulns = active_vulns.count()
         self.total_critical_vulns = active_vulns.filter(severity=Severity.CRITICAL).count()
@@ -468,9 +470,10 @@ class Vulnerability(models.Model):
         verbose_name = "Vulnerability"
         verbose_name_plural = "Vulnerabilities"
         indexes = [
-            models.Index(fields=["-last_found","-severity"]), # Admin & API default view
+            models.Index(fields=["-last_found", "-severity"]),  # Admin & API default view
             models.Index(fields=["-last_found"]),
         ]
+
     # Choices for fields
     SEVERITY_CHOICES = {
         Severity.INFO: "Info",

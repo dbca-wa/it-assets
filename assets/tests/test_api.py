@@ -181,7 +181,7 @@ class AssetsAPITestCase(ApiTestCase):
         self.assertContains(resp, self.asset3.name)
         self.assertNotContains(resp, self.asset2.name)
 
-       # Test category found (single asset returns)
+        # Test category found (single asset returns)
         url = reverse("asset_api_resource", query={"tag": "unique_category_2"})
         resp = self.client.get(url)
         self.assertNotContains(resp, self.asset1.name)
@@ -221,7 +221,6 @@ class AssetsAPITestCase(ApiTestCase):
         self.assertContains(resp, self.asset1.name)
         self.assertContains(resp, self.asset2.name)
         self.assertNotContains(resp, self.asset3.name)
-
 
         # Test category not found
         url = reverse("asset_api_resource", query={"tag": "matching"})
@@ -564,7 +563,7 @@ class VulnerabilityAPITestCase(ApiTestCase):
         self.assertNotContains(resp, self.asset_vulns.name)
         self.assertNotContains(resp, self.asset_vuln.name)
 
-       # Test category found (single asset returns)
+        # Test category found (single asset returns)
         url = reverse("vulnerability_api_resource", query={"asset_tag": "unique_category_2"})
         resp = self.client.get(url)
         self.assertNotContains(resp, self.asset_vulns_and_systems.name)
@@ -675,7 +674,6 @@ class VulnerabilityAPITestCase(ApiTestCase):
         self.assertNotContains(resp, self.asset_vuln_and_system.name)
         self.assertNotContains(resp, self.asset_vuln.name)
 
-
     def test_it_system_filter(self):
         """
         Tests that vulns can be accurately filtered by their assets related it system
@@ -744,9 +742,9 @@ class VulnerabilityAPITestCase(ApiTestCase):
 
         for vuln in Vulnerability.objects.exclude(pk=self.d_critical_vuln.pk):
             if vuln.plugin["has_patch"]:
-                self.assertContains(patch_resp,vuln.finding_id)
+                self.assertContains(patch_resp, vuln.finding_id)
             else:
-                self.assertContains(nopatch_resp,vuln.finding_id)
+                self.assertContains(nopatch_resp, vuln.finding_id)
 
     def test_fields_flags(self):
         """
