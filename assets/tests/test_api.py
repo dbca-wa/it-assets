@@ -768,6 +768,7 @@ class VulnerabilityAPITestCase(ApiTestCase):
         # standard fields
         self.assertContains(resp, self.d_critical_vuln.finding_id)
         self.assertContains(resp, self.d_critical_vuln.asset_name)
+        self.assertContains(resp, self.d_critical_vuln.asset.tenable_id)
         self.assertContains(resp, self.d_critical_vuln.get_state_display())
         self.assertContains(resp, self.d_critical_vuln.get_severity_display())
         self.assertEqual(datetime.fromisoformat(d["first_found"]), self.d_critical_vuln.first_found)
@@ -805,6 +806,7 @@ class VulnerabilityAPITestCase(ApiTestCase):
         # standard fields
         self.assertContains(resp, self.d_critical_vuln.finding_id)
         self.assertContains(resp, self.d_critical_vuln.asset_name)
+        self.assertContains(resp, self.d_critical_vuln.asset.tenable_id)
         self.assertContains(resp, self.d_critical_vuln.get_state_display())
         self.assertContains(resp, self.d_critical_vuln.get_severity_display())
         self.assertEqual(datetime.fromisoformat(d["first_found"]), self.d_critical_vuln.first_found)
