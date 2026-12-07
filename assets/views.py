@@ -183,7 +183,8 @@ class VulnerabilityAPIResource(View):
                 vulns = [
                     {
                         "finding_id": vuln.finding_id,
-                        "asset": vuln.asset_name,
+                        "asset_id": vuln.asset.tenable_id,
+                        "asset": vuln.asset.name,
                         "systems": [str(x) for x in vuln.asset.systems.all()],
                         # "projects": [str(x) for x in vuln.asset.projects.all()],
                         "state": vuln.get_state_display(),
@@ -220,7 +221,8 @@ class VulnerabilityAPIResource(View):
                 vulns = [
                     {
                         "finding_id": vuln.finding_id,
-                        "asset": vuln.asset_name,
+                        "asset_id": vuln.asset.tenable_id,
+                        "asset": vuln.asset.name,
                         "systems": [str(x) for x in vuln.asset.systems.all()],
                         # "projects": [str(x) for x in vuln.asset.projects.all()],
                         "state": vuln.get_state_display(),
