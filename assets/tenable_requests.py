@@ -42,7 +42,12 @@ def get_tenable_images() -> list:
     after = "null"
     while True:
         query = f"""query {{ 
-            Entities(first:{num_items}, after: {after}) {{ 
+            Entities(
+                first:{num_items},
+                after: {after},
+                filter: {{Types: [ContainerImage]}}
+            ) 
+            {{ 
                 pageInfo {{
                     hasNextPage
                     endCursor
@@ -53,6 +58,32 @@ def get_tenable_images() -> list:
                     ... on AwsResource {{
                         Arn
                     }}
+                    ... on ContainerImage {{
+                        Id
+                        Digest
+                        Labels
+                        SyncTime
+                        Provider
+                        Tags {{
+                            Key
+                            Value
+                        }}
+                        ImageLabels {{
+                            Key
+                            Value
+                        }}
+                        AccountId
+                        AccountName
+                        ImageTags
+                        OperatingSystem
+                        OperatingSystemType
+                        Repository {{
+                            Id
+                        }}
+                        RepositoryUri
+                        VulnerabilityScanTime
+                        Used
+                    }}              
                 }}
             }}
         }}"""

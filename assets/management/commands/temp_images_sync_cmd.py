@@ -14,7 +14,21 @@ class Command(BaseCommand):
         """
         """
         entities = get_tenable_images()
-        e_types = {x.get("Type") for x in entities}
-        print(f"total: {len(entities)}")
-        print(e_types)
+        # self.print_types(entities)
+        for e in entities:
+            print(e)
+
+
+    def print_types(self,entities: list):
+        types = {}
+        for x in entities:
+            x_type = x.get("Type")
+            if x_type:
+                if x_type in types:
+                    types[x_type] = types[x_type] + 1
+                else:
+                    types[x_type] = 1
+        
+        for key,val in types.items():
+            print(f"{key}: {val}")
 
