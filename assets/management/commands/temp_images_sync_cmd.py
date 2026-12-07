@@ -15,13 +15,30 @@ class Command(BaseCommand):
         """
         entities = get_tenable_images()
         # self.print_types(entities)
-        for e in entities:
-            print(e)
+        self.print_fields(entities)
+
+    def print_fields(self,ent:list):
+        for e in ent:
+            print(f"""
+            Image - {e["Name"]}
+            - id: {e["Id"]}
+            - type: {e["Type"]}
+            - AccountId: {e["AccountId"]}
+            - AccountName: {e["AccountName"]}
+            - Digest: {e["Digest"]}
+            - Labels: {e["Labels"]}
+            - ImageLabels: {e["ImageLabels"]}
+            - Tags: {e["Tags"]}
+            - ImageTags: {e["ImageTags"]}
+            - OperatingSystem: {e["OperatingSystem"]}
+            - OperatingSystemType: {e["OperatingSystemType"]}
+            - VirtualMachines: {e["VirtualMachines"]}
+            """)
 
 
-    def print_types(self,entities: list):
+    def print_types(self,ent: list):
         types = {}
-        for x in entities:
+        for x in ent:
             x_type = x.get("Type")
             if x_type:
                 if x_type in types:

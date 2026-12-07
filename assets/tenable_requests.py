@@ -55,15 +55,19 @@ def get_tenable_images() -> list:
                 nodes {{
                     Name
                     Type: __typename
-                    ... on AwsResource {{
-                        Arn
-                    }}
                     ... on ContainerImage {{
                         Id
+                        AccountId
+                        AccountName
+                        RepositoryUri        
                         Digest
-                        Labels
-                        SyncTime
+                        OperatingSystem
+                        OperatingSystemType
                         Provider
+                        SyncTime
+                        VulnerabilityScanTime
+                        Used
+                        Labels
                         Tags {{
                             Key
                             Value
@@ -72,17 +76,13 @@ def get_tenable_images() -> list:
                             Key
                             Value
                         }}
-                        AccountId
-                        AccountName
                         ImageTags
-                        OperatingSystem
-                        OperatingSystemType
+                        VirtualMachines{{
+                            Id
+                        }}
                         Repository {{
                             Id
                         }}
-                        RepositoryUri
-                        VulnerabilityScanTime
-                        Used
                     }}              
                 }}
             }}
@@ -95,11 +95,6 @@ def get_tenable_images() -> list:
             return nodes
         else:
             after = f'"{after}"'
-
-def execute_graphql_query(url:str,headers:dict,query_str:str,num_items:int,after:str) -> list:
-    query = query_str.format(num_items,after)
-    response = post_with_retry(url=url, headers=headers, payload={"query":query})
-    return json.loads(response.content)
 
 class TenableExporter:
     """
