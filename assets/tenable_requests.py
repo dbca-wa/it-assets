@@ -59,7 +59,6 @@ def get_tenable_images() -> list:
         response = post_with_retry(url=url, headers=headers, payload={"query":query})
         data = json.loads(response.content)
         after = data["data"]["Entities"]["pageInfo"].get("endCursor")
-        print(data["data"]["Entities"]["pageInfo"])
         nodes += data["data"]["Entities"].get("nodes",[])
         if after is None or after == "":
             return nodes
