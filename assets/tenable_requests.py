@@ -36,20 +36,40 @@ def get_tenable_images() -> list:
         "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
         "Content-Type": "application/json"
     }
-    query ="""query {
-        Findings(
-            first: 5
-            filter: {
-            Statuses: Open
-            Severities: Critical
-            })
-        {
-            nodes {Id, CreationTime, __typename, Title, Severity, Labels}
-        }
-    }"""
+
+    nodes = []
+    num_items = 100
+    after = "null"
+    while True:
+        query = f"""query {{ 
+            Entities(first:{num_items}, after: {after}) {{ 
+                pageInfo {{
+                    hasNextPage
+                    endCursor
+                }}
+                nodes {{
+                    Name
+                    Type: __typename
+                    ... on AwsResource {{
+                        Arn
+                    }}
+                }}
+            }}
+        }}"""
+        response = post_with_retry(url=url, headers=headers, payload={"query":query})
+        data = json.loads(response.content)
+        after = data["data"]["Entities"]["pageInfo"].get("endCursor")
+        print(data["data"]["Entities"]["pageInfo"])
+        nodes += data["data"]["Entities"].get("nodes",[])
+        if after is None or after == "":
+            return nodes
+        else:
+            after = f'"{after}"'
+
+def execute_graphql_query(url:str,headers:dict,query_str:str,num_items:int,after:str) -> list:
+    query = query_str.format(num_items,after)
     response = post_with_retry(url=url, headers=headers, payload={"query":query})
     return json.loads(response.content)
-
 
 class TenableExporter:
     """

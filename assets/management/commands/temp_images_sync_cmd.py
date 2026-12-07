@@ -13,6 +13,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         """
         """
-        result = get_tenable_images()
-        print(result)
-        
+        entities = get_tenable_images()
+        e_types = {x.get("Type") for x in entities}
+        print(f"total: {len(entities)}")
+        print(e_types)
+

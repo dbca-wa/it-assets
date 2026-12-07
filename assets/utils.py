@@ -69,7 +69,6 @@ def __wr_with_retry(request: Callable, retries: int) -> requests.Response:
             time.sleep(int(response.headers.get("retry-after")))
             response = request()
 
-    print(response.content)
     response.raise_for_status()
 
     return response
