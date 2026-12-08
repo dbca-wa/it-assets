@@ -7,7 +7,7 @@ from django.utils.html import escape
 from django.utils.timezone import localtime as now
 from mixer.backend.django import mixer
 
-from assets.enum_library import Severity, SeverityMT, State
+from assets.enum_library import Severity, SeverityMT, State, AssetSource
 from assets.models import Asset, Vulnerability
 from itsystems.models import ITSystemRecord
 from organisation.models import DepartmentUser
@@ -751,6 +751,7 @@ class RandomAssetGenerator:
             total_vulns=0,
             total_active_vulns=0,
             total_critical_vulns=0,
+            source=AssetSource.VULN_MANAGEMENT,
         )
 
     def generate(self, generations: int = 1) -> tuple[Asset]:

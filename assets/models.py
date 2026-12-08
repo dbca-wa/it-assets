@@ -13,7 +13,7 @@ from django.utils.timezone import localtime as now
 from github import Github
 
 from dbca_utils.models import ActiveMixin
-from assets.enum_library import Severity, SeverityMT, State
+from assets.enum_library import Severity, SeverityMT, State, AssetSource
 from itsystems.models import ITSystemRecord, Project
 from organisation.models import DepartmentUser
 
@@ -102,9 +102,16 @@ class Asset(ActiveMixin):
             models.Index(fields=["name"], name="name_index"),
             models.Index(fields=["last_seen"], name="last_seen_index"),
         ]
+    # Choices for asset source
+    SOURCE_CHOICES = {
+        AssetSource.VULN_MANAGEMENT: "Tenable Vuln Management",
+        AssetSource.CLOUD_SECURITY: "Tenable Cloud Security",
+        AssetSource.ADMIN: "IT Assets Admin"
+    }
 
     tenable_id = models.CharField(max_length=255, unique=True, verbose_name="tenable_id", editable=False)
     name = models.CharField(max_length=255, unique=False, null=True, blank=True, verbose_name="Name")
+    source = models.PositiveSmallIntegerField(choices=SOURCE_CHOICES, verbose_name="Asset Source",help_text="Data source of this asset", default=AssetSource.VULN_MANAGEMENT)
     aliases = models.JSONField(verbose_name="Alternate names", default=list, null=True, blank=True, editable=False)
     description = models.TextField(null=True, blank=True, verbose_name="Description")
     notes = models.TextField(null=True, blank=True, verbose_name="Notes")
@@ -270,50 +277,83 @@ class Asset(ActiveMixin):
             t = tenable_data
             # Raw data set
             self.tenable_data = t
-            # Meta-data update
-            if t.get("timestamps"):
-                self.first_seen = convert_iso(t["timestamps"].get("first_seen"))
-                self.last_seen = convert_iso(t["timestamps"].get("last_seen"))
             # Set ID
             self.tenable_id = t.get("id")
-            # Retrieve Aliases & IPv4s
-            aliases = []
-            if t.get("network"):
-                self.ipv4_list = t["network"].get("ipv4s")
-                if t["network"].get("hostnames"):
-                    aliases.append(t["network"]["hostnames"][0].split(".")[0])
-                    aliases.extend(t["network"]["hostnames"])
-                if t["network"].get("fqdns"):
-                    # If it's found through a web app scan, use the FQDN as the primary alias, otherwise treat as normal
-                    if "webapp" in t["types"]:
-                        aliases.extend(t["network"]["fqdns"])
+
+            # Set asset source
+            if self.source is None:
+                if len(t)>0:
+                    if t.get("Type","") == "ContainerImage":
+                        # Container images are exclusively source from cloud security
+                        self.source = AssetSource.CLOUD_SECURITY
                     else:
-                        aliases.append(t["network"]["fqdns"][0].split(".")[0])
-                        aliases.extend(t["network"]["fqdns"])
-            if t.get("agent_names"):
-                aliases.extend(t["agent_names"])
-            # Set name & aliases
-            self.aliases = []  # clear aliases
-            self.name = None
-            if aliases:
-                self.name = aliases[0]
-                self.aliases = list(set(aliases))  # set aliases without duplicates
+                        self.source = AssetSource.VULN_MANAGEMENT
+                else:
+                    self.source = AssetSource.ADMIN
 
-            # Set OS & OS Version, and OS list
-            self.os, self.os_version = (
-                self.__split_tenable_os_and_version(t["operating_systems"][0]) if len(t.get("operating_systems", [])) > 0 else (None, None)
-            )
-            self.os_list = [os for os in t.get("operating_systems", []) if os]  # filters out empty values
+            if self.source == AssetSource.VULN_MANAGEMENT:
+                # Meta-data update
+                if t.get("timestamps"):
+                    self.first_seen = convert_iso(t["timestamps"].get("first_seen"))
+                    self.last_seen = convert_iso(t["timestamps"].get("last_seen"))
+                # Retrieve Aliases & IPv4s
+                aliases = []
+                if t.get("network"):
+                    self.ipv4_list = t["network"].get("ipv4s")
+                    if t["network"].get("hostnames"):
+                        aliases.append(t["network"]["hostnames"][0].split(".")[0])
+                        aliases.extend(t["network"]["hostnames"])
+                    if t["network"].get("fqdns"):
+                        # If it's found through a web app scan, use the FQDN as the primary alias, otherwise treat as normal
+                        if "webapp" in t["types"]:
+                            aliases.extend(t["network"]["fqdns"])
+                        else:
+                            aliases.append(t["network"]["fqdns"][0].split(".")[0])
+                            aliases.extend(t["network"]["fqdns"])
+                if t.get("agent_names"):
+                    aliases.extend(t["agent_names"])
+                # Set name & aliases
+                self.aliases = []  # clear aliases
+                self.name = None
+                if aliases:
+                    self.name = aliases[0]
+                    self.aliases = list(set(aliases))  # set aliases without duplicates
 
-            # Replace tags
-            self.tags.clear()
-            # Add new tags
-            for tag in self.tenable_data.get("tags", []):
-                self.add_tag(tag=tag["value"], category=tag["key"])
-            # For web apps, add a web app tag if it's not present
-            if "webapp" in tenable_data.get("types", []) and not self.has_tag(tag="Web App", category="Devices"):
-                self.add_tag(tag="Web App", category="Devices")
+                # Set OS & OS Version, and OS list
+                self.os, self.os_version = (
+                    self.__split_tenable_os_and_version(t["operating_systems"][0]) if len(t.get("operating_systems", [])) > 0 else (None, None)
+                )
+                self.os_list = [os for os in t.get("operating_systems", []) if os]  # filters out empty values
 
+                # Replace tags
+                self.tags.clear()
+                # Add new tags
+                for tag in self.tenable_data.get("tags", []):
+                    self.add_tag(tag=tag["value"], category=tag["key"])
+                # For web apps, add a web app tag if it's not present
+                if "webapp" in tenable_data.get("types", []) and not self.has_tag(tag="Web App", category="Devices"):
+                    self.add_tag(tag="Web App", category="Devices")
+            elif self.source == AssetSource.CLOUD_SECURITY:
+                # Meta-data Update
+                self.first_seen = convert_iso(t["CreationTime"])
+                self.last_seen = convert_iso(t["SyncTime"])
+                # No Aliases or IPv4
+                self.name = t["Name"]
+                self.aliases = [self.name]
+                # Set OS & OS Version, and OS list
+                if t["OperatingSystem"]:
+                        self.os, self.os_version = (
+                            self.__split_tenable_os_and_version(t["OperatingSystem"])
+                        )
+                        self.os_list = [t["OperatingSystem"]]
+                # Replace tags
+                self.tags.clear()
+                # Add new tags
+                self.add_tag(tag="Container Image", category="Devices")
+                if t["OperatingSystemType"]:
+                    self.add_tag(tag=t["OperatingSystemType"], category="OS")
+                for label in t.get("Labels",[]):
+                    self.add_tag(tag=label,category="ImageLabel")
         # Updates vulnerability data if any
         for vuln in vuln_data:
             self.add_or_update_vuln(vuln)

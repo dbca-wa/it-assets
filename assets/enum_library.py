@@ -22,3 +22,8 @@ class State:
     OPEN = "O"
     REOPENED = "R"
     FIXED = "F"
+
+class AssetSource:
+    VULN_MANAGEMENT = 0
+    CLOUD_SECURITY = 1
+    ADMIN = 2

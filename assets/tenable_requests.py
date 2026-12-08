@@ -2,7 +2,7 @@ import logging
 import requests
 import json
 import time
-from datetime import timedelta
+from datetime import timedelta, timezone, datetime
 
 from django.utils.timezone import localtime as now
 from django.conf import settings
@@ -29,72 +29,6 @@ def get_tenable_cloud_security_secret() -> str:
     if not api_key:
         raise Exception("TENABLE_CLOUD_SECURITY_SECRET must be set")
     return api_key
-
-def get_tenable_images() -> list:
-    url = "https://app.tenable.com/api/graph"
-    headers = {
-        "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
-        "Content-Type": "application/json"
-    }
-
-    nodes = []
-    num_items = 100
-    after = "null"
-    while True:
-        query = f"""query {{ 
-            Entities(
-                first:{num_items},
-                after: {after},
-                filter: {{Types: [ContainerImage]}}
-            ) 
-            {{ 
-                pageInfo {{
-                    hasNextPage
-                    endCursor
-                }}
-                nodes {{
-                    Name
-                    Type: __typename
-                    ... on ContainerImage {{
-                        Id
-                        AccountId
-                        AccountName
-                        RepositoryUri        
-                        Digest
-                        OperatingSystem
-                        OperatingSystemType
-                        Provider
-                        SyncTime
-                        VulnerabilityScanTime
-                        Used
-                        Labels
-                        Tags {{
-                            Key
-                            Value
-                        }}
-                        ImageLabels {{
-                            Key
-                            Value
-                        }}
-                        ImageTags
-                        VirtualMachines{{
-                            Id
-                        }}
-                        Repository {{
-                            Id
-                        }}
-                    }}              
-                }}
-            }}
-        }}"""
-        response = post_with_retry(url=url, headers=headers, payload={"query":query})
-        data = json.loads(response.content)
-        after = data["data"]["Entities"]["pageInfo"].get("endCursor")
-        nodes += data["data"]["Entities"].get("nodes",[])
-        if after is None or after == "":
-            return nodes
-        else:
-            after = f'"{after}"'
 
 class TenableExporter:
     """
@@ -305,3 +239,131 @@ def tenable_export(exporter: TenableExporter) -> list:
         )
 
     return exports
+
+def tenable_export_images() -> list[dict]:
+    """
+    Retrieves all ContainerImages as a list of dicts from the Tenable Cloud Security API.
+    """
+    url = "https://app.tenable.com/api/graph"
+    headers = {
+        "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
+        "Content-Type": "application/json"
+    }
+
+    query = """query {{ 
+        Entities(
+            first:{first},
+            after: {after},
+            filter: {{Types: [ContainerImage]}}
+        ) 
+        {{ 
+            pageInfo {{
+                hasNextPage
+                endCursor
+            }}
+            nodes {{
+                Name
+                Type: __typename
+                ... on ContainerImage {{
+                    Id
+                    RepositoryUri        
+                    Digest
+                    OperatingSystem
+                    OperatingSystemType
+                    Provider
+                    CreationTime
+                    SyncTime
+                    VulnerabilityScanTime
+                    Used
+                    Labels
+                    Tags {{
+                        Key
+                        Value
+                    }}
+                    ImageLabels {{
+                        Key
+                        Value
+                    }}
+                    ImageTags
+                    VirtualMachines{{
+                        Name
+                    }}
+                    Clusters{{
+                        Name
+                    }}
+                    Repository {{
+                        Id
+                        Name
+                    }}
+                }}              
+            }}
+        }}
+    }}"""
+
+    return retrieve_graphql_nodes(url, headers, query, 100, "Entities")
+
+def tenable_export_image_vulns() -> list[dict]:
+    """
+    Retrieves all ContainerImage vulns as a list of dicts from the Tenable Cloud Security API.
+    """
+    url = "https://app.tenable.com/api/graph"
+    headers = {
+        "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
+        "Content-Type": "application/json"
+    }
+
+    utc_now = now(timezone=timezone.utc)
+
+    query = """query {{
+  Findings (first:{first}, after:{after}){{
+  pageInfo {{
+                hasNextPage
+                endCursor
+            }}
+    nodes {{
+      AccountId
+      AccountName
+      AccountPath
+      CreationTime
+      Description
+      OpenTime
+      Policy {{
+        Category
+        Name
+      }}
+      Provider
+      Remediation {{
+        Console {{
+          Steps
+        }}
+      }}
+      Resources {{
+        Id
+      }}
+      Severity
+      Status
+      SubStatus
+      StatusUpdateTime
+    }}
+  }}
+}}"""
+    return retrieve_graphql_nodes(url, headers, query, 5, "Findings")
+
+def retrieve_graphql_nodes(url: str, headers: dict, query: str, first: int, node_type: str) -> list[dict]:
+    """
+    Retrieves graphql nodes associated with a graphql query. \n
+    query_str must leave {first} and {after} available for use in pagination formatting.
+    """
+    after = "null"
+    nodes = []
+    while True:
+        # Add in pagination data
+        query_str = query.format(first=first, after=after)
+        # Retrieve nodes 
+        data = post_with_retry(url=url, headers=headers, payload={"query":query_str}).json()
+        nodes += data["data"][node_type].get("nodes",[])
+        # Return nodes if no more pages, else get next page and repeat.
+        if data["data"][node_type]["pageInfo"].get("hasNextPage",False):
+            after = f'"{data["data"][node_type]["pageInfo"].get("endCursor")}"'
+        else:
+            return nodes

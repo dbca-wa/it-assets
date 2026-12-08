@@ -4,7 +4,7 @@ from django.utils.timezone import localtime as now
 
 from django.core.management.base import BaseCommand
 
-from assets.tenable_requests import tenable_export_assets, tenable_export_vulns, tenable_export_web_app_vulns
+from assets.tenable_requests import tenable_export_assets, tenable_export_vulns, tenable_export_web_app_vulns, tenable_export_images
 from assets.models import Asset, Vulnerability
 
 from django.conf import settings
@@ -25,7 +25,7 @@ class Command(BaseCommand):
             # Prune aged-out vulns
             self.prune_aged_out_vulns()
             # Retrieve assets
-            assets = tenable_export_assets()
+            assets = tenable_export_assets() + tenable_export_images()
             # Retrieve vulns
             vulns = self.get_vulns_per_asset()
             # Update asset and vuln database

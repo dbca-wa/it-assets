@@ -2,7 +2,7 @@ import logging
 
 from django.core.management.base import BaseCommand
 
-from assets.tenable_requests import get_tenable_images
+from assets.tenable_requests import tenable_export_images, tenable_export_image_vulns
 
 
 class Command(BaseCommand):
@@ -13,15 +13,19 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         """
         """
-        entities = get_tenable_images()
+        entities = tenable_export_images()
+        # nodes = tenable_export_image_vulns()
+        # for node in nodes:
+        #     print(node)
         # self.print_types(entities)
-        self.print_fields(entities)
+        # self.print_fields(entities)
 
     def print_fields(self,ent:list):
         for e in ent:
             print(f"""
             Image - {e["Name"]}
             - id: {e["Id"]}
+            - accountType {e["AccountType"]}
             - type: {e["Type"]}
             - AccountId: {e["AccountId"]}
             - AccountName: {e["AccountName"]}
@@ -34,6 +38,7 @@ class Command(BaseCommand):
             - OperatingSystemType: {e["OperatingSystemType"]}
             - VirtualMachines: {e["VirtualMachines"]}
             """)
+            print(e)
 
 
     def print_types(self,ent: list):
