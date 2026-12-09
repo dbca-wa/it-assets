@@ -113,7 +113,7 @@ class Command(BaseCommand):
                 valid = False
         return valid
 
-    def get_vulns_per_asset(self) -> list[dict[str, Vulnerability]]:
+    def get_vulns_per_asset(self) -> dict[str, Vulnerability]:
         """
         Retrieves vulnerabilities for each asset, returning a the dict of vuln lists per asset uuid {tenable_uuid <str> : [{vuln},]}
         """

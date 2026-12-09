@@ -250,11 +250,148 @@ def tenable_export_images() -> list[dict]:
         "Content-Type": "application/json"
     }
 
-    query = """query {{ 
+    query = """query 
+    {{ 
         Entities(
             first:{first},
             after: {after},
             filter: {{Types: [ContainerImage]}}
+        ) 
+        {{ 
+            pageInfo {{
+                hasNextPage
+                endCursor
+            }}
+            nodes {{
+                Name
+                Type: __typename
+                ... on ContainerImage {{
+                    Id
+                    RepositoryUri        
+                    Digest
+                    OperatingSystem
+                    OperatingSystemType
+                    Provider
+                    CreationTime
+                    SyncTime
+                    VulnerabilityScanTime
+                    Used
+                    Labels
+                    Tags {{
+                        Key
+                        Value
+                    }}
+                    ImageLabels {{
+                        Key
+                        Value
+                    }}
+                    ImageTags
+                    VirtualMachines{{
+                        Name
+                    }}
+                    Clusters{{
+                        Name
+                    }}
+                    Repository {{
+                        Id
+                        Name
+                    }}
+                    Findings{{
+                        Id
+                        Severity
+                        Status
+                        SubStatus
+                        Description
+                        Remediation{
+                            Console{{
+                            Steps
+                            }}
+                        }}
+                        Context
+                        Labels
+                        CreationTime
+                        StatusUpdateTime
+                    }}
+                }}              
+            }}
+        }}
+    }}"""
+
+    return retrieve_graphql_nodes(url, headers, query, 100, "Entities")
+
+def tenable_export_image_vulns() -> list[dict]:
+    """
+    Retrieves all ContainerImage vulns as a list of dicts from the Tenable Cloud Security API.
+    """
+    url = "https://app.tenable.com/api/graph"
+    headers = {
+        "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
+        "Content-Type": "application/json"
+    }
+
+    query = """query 
+    {{
+        VulnerabilityInstances(
+            first:1000,
+            after: null,
+            filter: {{
+                ResourceTypes: [ContainerImage],
+                VulnerabilitySeverities: [Low, Medium, High, Critical]
+            }}
+        ) 
+        {{
+            pageInfo {{
+                hasNextPage
+                endCursor
+            }}
+            nodes {{
+                Type: __typename
+                FirstScanTime
+                Resolvable
+                ResolutionTime
+                Resolvable
+                Resource{{
+                    Name
+                    Id
+                    VulnerabilityScanTime
+                }}
+                Software{{
+                    Name
+                    Type
+                    Version
+                }}
+                Vulnerability {{
+                    Id
+                    Names
+                    Description
+                    AttackVector
+                    Severity
+                    CvssScore
+                    CvssSeverity
+                    VprScore
+                    VprSeverity
+                    Exploitable
+                    ExploitMaturity
+                }}
+            }}    
+        }}
+    }}"""
+    return retrieve_graphql_nodes(url, headers, query, 1000, "VulnerabilityInstances")
+
+def tenable_export_images() -> list[dict]:
+    """
+    Retrieves all ContainerImages as a list of dicts from the Tenable Cloud Security API.
+    """
+    url = "https://app.tenable.com/api/graph"
+    headers = {
+        "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
+        "Content-Type": "application/json"
+    }
+
+    query = """query {{ 
+        ContainerImages(
+            first:{first},
+            after: {after},
         ) 
         {{ 
             pageInfo {{
@@ -302,50 +439,6 @@ def tenable_export_images() -> list[dict]:
 
     return retrieve_graphql_nodes(url, headers, query, 100, "Entities")
 
-def tenable_export_image_vulns() -> list[dict]:
-    """
-    Retrieves all ContainerImage vulns as a list of dicts from the Tenable Cloud Security API.
-    """
-    url = "https://app.tenable.com/api/graph"
-    headers = {
-        "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
-        "Content-Type": "application/json"
-    }
-
-    query = """query {{
-  Findings (first:{first}, after:{after}){{
-  pageInfo {{
-                hasNextPage
-                endCursor
-            }}
-    nodes {{
-      AccountId
-      AccountName
-      AccountPath
-      CreationTime
-      Description
-      OpenTime
-      Policy {{
-        Category
-        Name
-      }}
-      Provider
-      Remediation {{
-        Console {{
-          Steps
-        }}
-      }}
-      Resources {{
-        Id
-      }}
-      Severity
-      Status
-      SubStatus
-      StatusUpdateTime
-    }}
-  }}
-}}"""
-    return retrieve_graphql_nodes(url, headers, query, 5, "Findings")
 
 def retrieve_graphql_nodes(url: str, headers: dict, query: str, first: int, node_type: str) -> list[dict]:
     """

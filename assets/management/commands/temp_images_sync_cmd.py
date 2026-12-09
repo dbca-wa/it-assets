@@ -13,32 +13,15 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         """
         """
-        entities = tenable_export_images()
-        # nodes = tenable_export_image_vulns()
-        # for node in nodes:
-        #     print(node)
-        # self.print_types(entities)
-        # self.print_fields(entities)
+        # entities = tenable_export_images()
+        nodes = tenable_export_image_vulns()
+        self.print_fields(nodes)
 
     def print_fields(self,ent:list):
-        for e in ent:
-            print(f"""
-            Image - {e["Name"]}
-            - id: {e["Id"]}
-            - accountType {e["AccountType"]}
-            - type: {e["Type"]}
-            - AccountId: {e["AccountId"]}
-            - AccountName: {e["AccountName"]}
-            - Digest: {e["Digest"]}
-            - Labels: {e["Labels"]}
-            - ImageLabels: {e["ImageLabels"]}
-            - Tags: {e["Tags"]}
-            - ImageTags: {e["ImageTags"]}
-            - OperatingSystem: {e["OperatingSystem"]}
-            - OperatingSystemType: {e["OperatingSystemType"]}
-            - VirtualMachines: {e["VirtualMachines"]}
-            """)
-            print(e)
+        for item in ent.items():
+            print("\n")
+            for key,val in item:
+                print(f"- {key}: {val}")
 
 
     def print_types(self,ent: list):
