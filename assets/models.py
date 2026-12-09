@@ -106,12 +106,13 @@ class Asset(ActiveMixin):
     SOURCE_CHOICES = {
         AssetSource.VULN_MANAGEMENT: "Tenable Vuln Management",
         AssetSource.CLOUD_SECURITY: "Tenable Cloud Security",
-        AssetSource.ADMIN: "IT Assets Admin"
+        AssetSource.ADMIN: "IT Assets Admin",
+        AssetSource.UNKNOWN: "Unknown"
     }
 
     tenable_id = models.CharField(max_length=255, unique=True, verbose_name="tenable_id", editable=False)
     name = models.CharField(max_length=255, unique=False, null=True, blank=True, verbose_name="Name")
-    source = models.PositiveSmallIntegerField(choices=SOURCE_CHOICES, verbose_name="Asset Source",help_text="Data source of this asset", default=AssetSource.VULN_MANAGEMENT)
+    source = models.PositiveSmallIntegerField(choices=SOURCE_CHOICES, verbose_name="Asset Source",help_text="Data source of this asset", default=AssetSource.UNKNOWN)
     aliases = models.JSONField(verbose_name="Alternate names", default=list, null=True, blank=True, editable=False)
     description = models.TextField(null=True, blank=True, verbose_name="Description")
     notes = models.TextField(null=True, blank=True, verbose_name="Notes")
@@ -277,19 +278,15 @@ class Asset(ActiveMixin):
             t = tenable_data
             # Raw data set
             self.tenable_data = t
-            # Set ID
-            self.tenable_id = t.get("id")
 
             # Set asset source
-            if self.source is None:
+            if self.source is AssetSource.UNKNOWN:
                 if len(t)>0:
                     if t.get("Type","") == "ContainerImage":
                         # Container images are exclusively source from cloud security
                         self.source = AssetSource.CLOUD_SECURITY
                     else:
                         self.source = AssetSource.VULN_MANAGEMENT
-                else:
-                    self.source = AssetSource.ADMIN
 
             if self.source == AssetSource.VULN_MANAGEMENT:
                 # Meta-data update

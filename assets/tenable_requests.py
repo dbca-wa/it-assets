@@ -312,8 +312,6 @@ def tenable_export_image_vulns() -> list[dict]:
         "Content-Type": "application/json"
     }
 
-    utc_now = now(timezone=timezone.utc)
-
     query = """query {{
   Findings (first:{first}, after:{after}){{
   pageInfo {{
@@ -356,6 +354,7 @@ def retrieve_graphql_nodes(url: str, headers: dict, query: str, first: int, node
     """
     after = "null"
     nodes = []
+    LOGGER.info(f"Initiated Cloud Security {node_type} export")
     while True:
         # Add in pagination data
         query_str = query.format(first=first, after=after)
@@ -364,6 +363,8 @@ def retrieve_graphql_nodes(url: str, headers: dict, query: str, first: int, node
         nodes += data["data"][node_type].get("nodes",[])
         # Return nodes if no more pages, else get next page and repeat.
         if data["data"][node_type]["pageInfo"].get("hasNextPage",False):
+            LOGGER.info(f"Next page found, downloading next {first} {node_type}")
             after = f'"{data["data"][node_type]["pageInfo"].get("endCursor")}"'
         else:
+            LOGGER.info(f"Download complete: {node_type} downloaded - {len(nodes)}")
             return nodes

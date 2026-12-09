@@ -27,3 +27,4 @@ class AssetSource:
     VULN_MANAGEMENT = 0
     CLOUD_SECURITY = 1
     ADMIN = 2
+    UNKNOWN = 3

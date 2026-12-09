@@ -48,7 +48,7 @@ class Command(BaseCommand):
             #     fail_silently=True,
             # )
 
-    def update_assets_and_vulns(self, assets: list[Asset], vulns: list[dict[str, Vulnerability]]):
+    def update_assets_and_vulns(self, assets: list[dict], vulns: dict[str, Vulnerability]):
         """
         Loads all assets and vulnerabilities into the database, updating existing records and creating new ones where applicable.
         Separated into it's own method for easier testing.
@@ -66,7 +66,8 @@ class Command(BaseCommand):
             count += 1
             # If it's a valid asset, add or update it the asset and any associated vulns
             if self.passes_filter(asset):
-                found_asset, created = Asset.all_states.get_or_create(tenable_id=asset["id"])
+                asset_id = asset["id"] if "id" in asset else asset["Id"]
+                found_asset, created = Asset.all_states.get_or_create(tenable_id=asset_id)
                 if found_asset.is_active():  # Ignores decommissioned assets
                     found_asset.update_from_raw_data(tenable_data=asset, vuln_data=vulns.get(found_asset.tenable_id, []))
                     if created:
@@ -97,7 +98,7 @@ class Command(BaseCommand):
 
         valid = None
         filtered_devices = settings.TENABLE_EXPORT_DEVICE_TAG_BLACKLIST
-        if "webapp" in str(asset.get("types")):
+        if "webapp" in str(asset.get("types")) or asset.get("Type") == "ContainerImage":
             valid = True
         else:
             # Gets all valid device tag values
