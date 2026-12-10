@@ -4,7 +4,7 @@ from django.utils.timezone import localtime as now
 
 from django.core.management.base import BaseCommand
 
-from assets.tenable_requests import tenable_export_assets, tenable_export_vulns, tenable_export_web_app_vulns, tenable_export_images
+from assets.tenable_requests import tenable_export_assets, tenable_export_vulns, tenable_export_web_app_vulns, tenable_export_images, tenable_export_image_vulns
 from assets.models import Asset, Vulnerability
 
 from django.conf import settings
@@ -129,11 +129,23 @@ class Command(BaseCommand):
                         vuln_store[vuln["asset"]["uuid"]].append(vuln)
                     else:
                         vuln_store[vuln["asset"]["uuid"]] = [vuln]
+            # Retrieve every image vuln and add it to the vuln store
+            for vuln in tenable_export_image_vulns():
+                # Append CVEs and Vuln scan time to each finding
+                if len(vuln["Findings"])>0:
+                    # Pass through CVE and vuln scan time data to each finding record
+                    cves = [x["Id"].upper() for x in vuln["Vulnerabilities"]]
+                    scan_time = vuln["VulnerabilityScanTime"]
+                    for finding in vuln["Findings"]:
+                        finding["Vulnerabilities"] = cves
+                        finding["VulnerabilityScanTime"] = scan_time
+                    # append finding to vuln store
+                    vuln_store[vuln["Id"]] = vuln["Findings"]
         except Exception as exc:
             self.logger.warning("Failed to sync Tenable vulns", exc_info=exc)
 
         return vuln_store
-
+ 
     def prune_aged_out_vulns(self):
         """
         Deletes any vulnerabilities in the database older than VULN_LAST_SEEN_LIMIT in days

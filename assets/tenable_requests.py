@@ -252,10 +252,12 @@ def tenable_export_images() -> list[dict]:
 
     query = """query 
     {{ 
-        Entities(
-            first:{first},
-            after: {after},
-            filter: {{Types: [ContainerImage]}}
+        ContainerImages(
+            first: {first}
+            after: {after}
+            filter: {{
+                Used: true,
+            }}
         ) 
         {{ 
             pageInfo {{
@@ -265,59 +267,42 @@ def tenable_export_images() -> list[dict]:
             nodes {{
                 Name
                 Type: __typename
-                ... on ContainerImage {{
+                Id
+                RepositoryUri        
+                Digest
+                OperatingSystem
+                OperatingSystemType
+                Provider
+                CreationTime
+                SyncTime
+                VulnerabilityScanTime
+                Used
+                Labels
+                Tags {{
+                    Key
+                    Value
+                }}
+                ImageLabels {{
+                    Key
+                    Value
+                }}
+                ImageTags
+                VirtualMachines{{
+                    Name
+                }}
+                Clusters{{
+                    Name
+                }}
+                Repository {{
                     Id
-                    RepositoryUri        
-                    Digest
-                    OperatingSystem
-                    OperatingSystemType
-                    Provider
-                    CreationTime
-                    SyncTime
-                    VulnerabilityScanTime
-                    Used
-                    Labels
-                    Tags {{
-                        Key
-                        Value
-                    }}
-                    ImageLabels {{
-                        Key
-                        Value
-                    }}
-                    ImageTags
-                    VirtualMachines{{
-                        Name
-                    }}
-                    Clusters{{
-                        Name
-                    }}
-                    Repository {{
-                        Id
-                        Name
-                    }}
-                    Findings{{
-                        Id
-                        Severity
-                        Status
-                        SubStatus
-                        Description
-                        Remediation{
-                            Console{{
-                            Steps
-                            }}
-                        }}
-                        Context
-                        Labels
-                        CreationTime
-                        StatusUpdateTime
-                    }}
-                }}              
+                    Name
+                }}
             }}
         }}
     }}"""
 
-    return retrieve_graphql_nodes(url, headers, query, 100, "Entities")
+    return retrieve_graphql_nodes(url, headers, query, 100, "ContainerImages")
+
 
 def tenable_export_image_vulns() -> list[dict]:
     """
@@ -330,68 +315,15 @@ def tenable_export_image_vulns() -> list[dict]:
     }
 
     query = """query 
-    {{
-        VulnerabilityInstances(
-            first:1000,
-            after: null,
-            filter: {{
-                ResourceTypes: [ContainerImage],
-                VulnerabilitySeverities: [Low, Medium, High, Critical]
-            }}
-        ) 
-        {{
-            pageInfo {{
-                hasNextPage
-                endCursor
-            }}
-            nodes {{
-                Type: __typename
-                FirstScanTime
-                Resolvable
-                ResolutionTime
-                Resolvable
-                Resource{{
-                    Name
-                    Id
-                    VulnerabilityScanTime
-                }}
-                Software{{
-                    Name
-                    Type
-                    Version
-                }}
-                Vulnerability {{
-                    Id
-                    Names
-                    Description
-                    AttackVector
-                    Severity
-                    CvssScore
-                    CvssSeverity
-                    VprScore
-                    VprSeverity
-                    Exploitable
-                    ExploitMaturity
-                }}
-            }}    
-        }}
-    }}"""
-    return retrieve_graphql_nodes(url, headers, query, 1000, "VulnerabilityInstances")
-
-def tenable_export_images() -> list[dict]:
-    """
-    Retrieves all ContainerImages as a list of dicts from the Tenable Cloud Security API.
-    """
-    url = "https://app.tenable.com/api/graph"
-    headers = {
-        "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
-        "Content-Type": "application/json"
-    }
-
-    query = """query {{ 
+    {{ 
         ContainerImages(
-            first:{first},
-            after: {after},
+            first: {first}
+            after: {after}
+            filter: {{
+                Used: true,
+                VulnerabilitySeverities: [Low, Medium, High, Critical]
+
+            }}
         ) 
         {{ 
             pageInfo {{
@@ -399,45 +331,37 @@ def tenable_export_images() -> list[dict]:
                 endCursor
             }}
             nodes {{
-                Name
-                Type: __typename
-                ... on ContainerImage {{
+                Id
+                VulnerabilityScanTime
+                Findings{{
                     Id
-                    RepositoryUri        
-                    Digest
-                    OperatingSystem
-                    OperatingSystemType
-                    Provider
-                    CreationTime
-                    SyncTime
-                    VulnerabilityScanTime
-                    Used
-                    Labels
-                    Tags {{
-                        Key
-                        Value
-                    }}
-                    ImageLabels {{
-                        Key
-                        Value
-                    }}
-                    ImageTags
-                    VirtualMachines{{
-                        Name
-                    }}
-                    Clusters{{
-                        Name
-                    }}
-                    Repository {{
+                    Policy{{
                         Id
                         Name
+                        Category
+                        Description
                     }}
-                }}              
+                    Severity
+                    Status
+                    SubStatus
+                    Description
+                    Remediation{{
+                        Console{{
+                            Steps
+                        }}
+                    }}
+                    Context
+                    Labels
+                    CreationTime
+                    StatusUpdateTime
+                }}
+                Vulnerabilities{{
+                    Id
+                }}
             }}
         }}
     }}"""
-
-    return retrieve_graphql_nodes(url, headers, query, 100, "Entities")
+    return retrieve_graphql_nodes(url, headers, query, 100, "ContainerImages")
 
 
 def retrieve_graphql_nodes(url: str, headers: dict, query: str, first: int, node_type: str) -> list[dict]:
@@ -447,17 +371,23 @@ def retrieve_graphql_nodes(url: str, headers: dict, query: str, first: int, node
     """
     after = "null"
     nodes = []
+    chunk = 0
     LOGGER.info(f"Initiated Cloud Security {node_type} export")
     while True:
+        # Meta-Data:
+        chunk += 1
         # Add in pagination data
         query_str = query.format(first=first, after=after)
         # Retrieve nodes 
         data = post_with_retry(url=url, headers=headers, payload={"query":query_str}).json()
         nodes += data["data"][node_type].get("nodes",[])
+        page_info = data["data"][node_type]["pageInfo"]
+        LOGGER.info(f"Downloaded chunk {chunk} - current export size {len(nodes)}")
         # Return nodes if no more pages, else get next page and repeat.
-        if data["data"][node_type]["pageInfo"].get("hasNextPage",False):
-            LOGGER.info(f"Next page found, downloading next {first} {node_type}")
-            after = f'"{data["data"][node_type]["pageInfo"].get("endCursor")}"'
+        if page_info.get("hasNextPage",False):
+            after = f'"{page_info["endCursor"]}"'
         else:
-            LOGGER.info(f"Download complete: {node_type} downloaded - {len(nodes)}")
+            LOGGER.info(
+                f"""Download complete: Chunks downloaded - {chunk}/{chunk} | {node_type} downloaded - {len(nodes)}"""
+            )            
             return nodes

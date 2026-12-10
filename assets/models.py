@@ -250,6 +250,9 @@ class Asset(ActiveMixin):
         """Returns a string representation of each tag"""
         return ", ".join([f"{t.category.name}: {t.name}" for t in self.tags.all()]) if self.tags.all().exists() else ""
 
+    def is_container_image(self)->bool:
+        return self.source == AssetSource.CLOUD_SECURITY
+
     def save(self, *args, **kwargs):
         """
         Overrides the default save method.
@@ -288,7 +291,31 @@ class Asset(ActiveMixin):
                     else:
                         self.source = AssetSource.VULN_MANAGEMENT
 
-            if self.source == AssetSource.VULN_MANAGEMENT:
+            if self.is_container_image():
+                # Meta-data Update
+                self.first_seen = convert_iso(t["CreationTime"])
+                self.last_seen = convert_iso(t["SyncTime"])
+                # No Aliases or IPv4
+                self.name = t["Name"]
+                self.aliases = [self.name]
+                # Set OS & OS Version, and OS list
+                if t["OperatingSystem"]:
+                        self.os, self.os_version = (
+                            self.__split_tenable_os_and_version(t["OperatingSystem"])
+                        )
+                        self.os_list = [t["OperatingSystem"]]
+                # Replace tags
+                self.tags.clear()
+                # Add new tags
+                self.add_tag(tag="Container Image", category="Devices")
+                if t["OperatingSystemType"]:
+                    self.add_tag(tag=t["OperatingSystemType"], category="OS")
+                for label in t.get("Labels",[]):
+                    self.add_tag(tag=label,category="Image Label")
+                if self.has_tag(tag="OS End-of-Life", category="Image Label"):
+                    self.add_tag(tag="Image SEoL", category="SEoL")
+                    self.add_tag(tag=f"{t["OperatingSystemType"]} SEoL", category="SEoL")
+            else:
                 # Meta-data update
                 if t.get("timestamps"):
                     self.first_seen = convert_iso(t["timestamps"].get("first_seen"))
@@ -330,27 +357,7 @@ class Asset(ActiveMixin):
                 # For web apps, add a web app tag if it's not present
                 if "webapp" in tenable_data.get("types", []) and not self.has_tag(tag="Web App", category="Devices"):
                     self.add_tag(tag="Web App", category="Devices")
-            elif self.source == AssetSource.CLOUD_SECURITY:
-                # Meta-data Update
-                self.first_seen = convert_iso(t["CreationTime"])
-                self.last_seen = convert_iso(t["SyncTime"])
-                # No Aliases or IPv4
-                self.name = t["Name"]
-                self.aliases = [self.name]
-                # Set OS & OS Version, and OS list
-                if t["OperatingSystem"]:
-                        self.os, self.os_version = (
-                            self.__split_tenable_os_and_version(t["OperatingSystem"])
-                        )
-                        self.os_list = [t["OperatingSystem"]]
-                # Replace tags
-                self.tags.clear()
-                # Add new tags
-                self.add_tag(tag="Container Image", category="Devices")
-                if t["OperatingSystemType"]:
-                    self.add_tag(tag=t["OperatingSystemType"], category="OS")
-                for label in t.get("Labels",[]):
-                    self.add_tag(tag=label,category="Image Label")
+
         # Updates vulnerability data if any
         for vuln in vuln_data:
             self.add_or_update_vuln(vuln)
@@ -366,17 +373,18 @@ class Asset(ActiveMixin):
         Note, this method does not automatically update any total vuln stats.
         You can optionally set refresh_stats to True in order to have total_vulns, total_active_vulns, and total_critical_vulns updated to match any changes.
         """
-        if vuln["asset"].get("uuid") == self.tenable_id:
-            new_vuln, created = Vulnerability.objects.get_or_create(
-                finding_id=vuln["finding_id"], defaults={"asset": self, "raw_vuln_data": vuln}
-            )
-            if created:
-                new_vuln.update_from_raw_vuln_data()
-            else:
-                new_vuln.update_from_raw_vuln_data(raw_vuln_data=vuln)
 
-            if refresh_stats:
-                self.__refresh_vuln_stats()
+        finding_id = f"{vuln["Id"]}_{self.tenable_id}" if self.is_container_image() else vuln["finding_id"]
+        new_vuln, created = Vulnerability.objects.get_or_create(
+            finding_id=finding_id, defaults={"asset": self, "raw_vuln_data": vuln}
+        )
+        if created:
+            new_vuln.update_from_raw_vuln_data()
+        else:
+            new_vuln.update_from_raw_vuln_data(raw_vuln_data=vuln)
+
+        if refresh_stats:
+            self.__refresh_vuln_stats()
 
     def remove_vuln(self, finding_id: str, refresh_stats: bool = False) -> None:
         """
@@ -537,17 +545,6 @@ class Vulnerability(models.Model):
     SEVERITY_MOD_TYPE_CHOICES = {SeverityMT.NONE: "None", SeverityMT.RECASTED: "Recasted", SeverityMT.ACCEPTED: "Accepted"}
     STATE_CHOICES = {State.OPEN: "Open", State.REOPENED: "Reopened", State.FIXED: "Fixed"}
 
-    # Classes used to looking up values
-    SEVERITY_LOOKUP = {
-        "INFO": Severity.INFO,
-        "LOW": Severity.LOW,
-        "MEDIUM": Severity.MEDIUM,
-        "HIGH": Severity.HIGH,
-        "CRITICAL": Severity.CRITICAL,
-    }
-    SEVERITY_MOD_TYPE_LOOKUP = {"NONE": SeverityMT.NONE, "RECASTED": SeverityMT.RECASTED, "ACCEPTED": SeverityMT.ACCEPTED}
-    STATE_LOOKUP = {"OPEN": State.OPEN, "REOPENED": State.REOPENED, "FIXED": State.FIXED}
-
     asset = models.ForeignKey(Asset, related_name="vulns", verbose_name="Asset", on_delete=models.CASCADE)
     output = models.TextField(null=True, blank=True, verbose_name="Output")
     plugin = models.JSONField(verbose_name="Plugin", default=dict)
@@ -579,72 +576,63 @@ class Vulnerability(models.Model):
         """
         if raw_vuln_data is not None:
             self.raw_vuln_data = raw_vuln_data
-
-        if self.asset.source == AssetSource.VULN_MANAGEMENT:
-            if self.raw_vuln_data:
+        
+        if self.raw_vuln_data:
+            # Base Case - Standard vuln
+            if not self.asset.is_container_image():
+                    data = self.raw_vuln_data
+                    self.output = data.get("output")
+                    self.plugin = data.get("plugin", {})
+                    self.port = data.get("port", {})
+                    self.recast_reason = data.get("recast_reason")
+                    self.recast_rule_uuid = data.get("recast_rule_uuid")
+                    self.scan = data.get("scan", {})
+                    self.severity = data.get("severity_id")
+                    self.severity_default = data.get("severity_default_id")
+                    self.severity_modification_type = (
+                        data["severity_modification_type"][0].upper() if data.get("severity_modification_type") else None
+                    )
+                    self.first_found = convert_iso(data.get("first_found"))
+                    self.last_fixed = convert_iso(data.get("last_fixed"))
+                    self.last_found = convert_iso(data.get("last_found"))
+                    self.indexed = data.get("indexed")
+                    self.state = data["state"][0].upper() if data.get("state") else None
+                    self.source = data.get("source")
+                    self.resurfaced_date = convert_iso(data.get("resurfaced_date"))
+                    self.time_taken_to_fix = data.get("time_taken_to_fix")
+                    self.software_vulns = data.get("software_vulns", [])
+            # Container Image vulns - Adapted to match the base case
+            elif self.asset.is_container_image():
                 data = self.raw_vuln_data
-                self.output = data.get("output")
-                self.plugin = data.get("plugin", {})
-                self.port = data.get("port", {})
-                self.recast_reason = data.get("recast_reason")
-                self.recast_rule_uuid = data.get("recast_rule_uuid")
-                self.scan = data.get("scan", {})
-                self.severity = data.get("severity_id")
-                self.severity_default = data.get("severity_default_id")
-                self.severity_modification_type = (
-                    data["severity_modification_type"][0].upper() if data.get("severity_modification_type") else None
-                )
-                self.first_found = convert_iso(data.get("first_found"))
-                self.last_fixed = convert_iso(data.get("last_fixed"))
-                self.last_found = convert_iso(data.get("last_found"))
-                self.indexed = data.get("indexed")
-                self.state = data["state"][0].upper() if data.get("state") else None
-                self.source = data.get("source")
-                self.finding_id = data.get("finding_id")
-                self.resurfaced_date = convert_iso(data.get("resurfaced_date"))
-                self.time_taken_to_fix = data.get("time_taken_to_fix")
-                self.software_vulns = data.get("software_vulns", [])
-        elif self.asset.source == AssetSource.CLOUD_SECURITY:
-            data = self.raw_vuln_data
-            vuln = data["Vulnerability"]
-            software = data["Software"]
-            eol = asset.has_tag(category="Image Label", tag="OS End-of-Life")
-            unpatched = asset.has_tag(category="Image Label", tag="OS Unpatched")
-            solution = "No solution found."
-            if "OperatingSystem" in software["Type"]:
-                if eol and unpatched:
-                    solution = "Image OS is both unpatched and EOL; Redeploying the image with a patched and/ or supported OS version may resolve this vulnerability."
-                elif eol:
-                    solution = "Image OS is EOL; Redeploying the image with a supported OS version may resolve this vulnerability."
-                elif unpatched:
-                    solution = "Image OS is unpatched; Redeploying the image with a patched OS may resolve this vulnerability."
-            # Vuln instances don't have their own ID, so a new one had to be created
-            self.finding_id = f"{vuln["Id"].upper()}_{data["Resource"]["Id"]}"
-            self.output = f"Affected Software:\n - Name: {software["Name"]}\n - Type: {software["Type"]}\n - Version: {software["Version"]}\n\nVulnerability:\n{vuln["Description"]}\n\nSolution:\n{solution}"
-            self.plugin = {
-                "cve":vuln["Id"].upper(),
-                "cvss3_base_score":vuln["CvssScore"],
-                "exploitability_ease":vuln["ExploitMaturity"],
-                "synopsis":vuln["Description"],
-                "solution":solution,
-            }
-            self.port = None
-            self.recast_reason = None
-            self.recast_rule_uuid = None
-            self.scan = None
-            self.severity = Severity.LOOKUP.get(vuln[CvssSeverity].upper(),Severity.INFO)
-            self.severity_default = None
-            self.severity_modification_type = SeverityMT.NONE
-            self.first_found = convert_iso(data["FirstScanTime"])
-            self.last_fixed = convert_iso(data["ResolutionTime"])
-            self.last_found = convert_iso(data["Resource"]["VulnerabilityScanTime"])
-            self.indexed = None
-            self.state = State.OPEN if not data["Resolved"] else State.FIXED
-            self.source = None
-            self.resurfaced_date = None
-            self.time_taken_to_fix = None
-            self.software_vulns = None
-        self.save()
+                # Severity, SeverityMT, and State
+                self.severity = Severity.LOOKUP.get(data["Severity"].upper(),Severity.INFO)
+                self.severity_default = self.severity
+                self.severity_modification_type = SeverityMT.NONE if data["Status"] != "Ignored" else SeverityMT.ACCEPTED
+                if data["Status"] == "Closed":
+                    self.state = State.FIXED
+                elif data["SubStatus"] == "Reopened":
+                    self.state = State.REOPENED
+                else:
+                    self.state = State.OPEN
+                # Output 
+                self.output = data["Description"]
+                # Faux plugin based on policy and remediation data
+                self.plugin = {
+                    "id": data["Policy"]["Id"],
+                    "name": data["Policy"]["Name"],
+                    "description":data["Policy"]["Description"],
+                    "synopsis":data["Policy"]["Name"],
+                    "solution":data["Remediation"]["Console"]["Steps"],
+                    "family": data["Policy"]["Category"],
+                    "cve": data["Vulnerabilities"],
+                    "has_patch": True,
+                }
+                # Date-time data
+                self.first_found = convert_iso(data["CreationTime"])
+                self.last_fixed = convert_iso(data["StatusUpdateTime"]) if self.state == State.FIXED else None
+                self.last_found = convert_iso(data["VulnerabilityScanTime"])
+                self.resurfaced_date = convert_iso(data["StatusUpdateTime"]) if self.state == State.REOPENED else None
+            self.save()
 
     @property
     def asset_name(self) -> str:

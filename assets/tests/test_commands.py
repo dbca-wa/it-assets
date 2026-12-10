@@ -19,7 +19,7 @@ class ExportsTestCase(TestCase):
     def test_passes_filter(self):
         """
         Tests that the passes_filter() method accurately filters out undesirable assets.
-        Asset must contain the device tag, or be a web app.
+        Asset must contain the device tag, or be a web app / image.
         If the asset isn't a web app, the Asset must not contain a user device tag, new device tag, or an edge firewall tag.
         """
 
@@ -45,27 +45,35 @@ class ExportsTestCase(TestCase):
         asset = {"types": ["host"], "tags": [{"key": "Devices", "value": "Server"}, {"key": "RandomTag", "value": "RandomVal"}]}
         self.assertTrue(self.cmd.passes_filter(asset))
 
-        # asset contains no tags and is a web app - Valid
+        # asset contains no tags and is a web app or container image - Valid
         asset = {"types": ["webapp"]}
+        self.assertTrue(self.cmd.passes_filter(asset))        
+        asset = {"Type": "ContainerImage"}
         self.assertTrue(self.cmd.passes_filter(asset))
 
-        # asset contains valid tags and is a web app - Valid
+        # asset contains valid tags and is a web app / container image - Valid
         asset = {"types": ["webapp"], "tags": [{"key": "Devices", "value": "Server"}, {"key": "RandomTag", "value": "RandomVal"}]}
+        self.assertTrue(self.cmd.passes_filter(asset))
+        asset = {"Type": "ContainerImage", "tags": [{"key": "Devices", "value": "Server"}, {"key": "RandomTag", "value": "RandomVal"}]}
         self.assertTrue(self.cmd.passes_filter(asset))
 
         # asset contains invalid tags and is a web app - Valid
         asset = {"types": ["webapp"], "tags": [{"key": "Devices", "value": "User Device"}]}
         self.assertTrue(self.cmd.passes_filter(asset))
+        asset = {"Type": "ContainerImage", "tags": [{"key": "Devices", "value": "User Device"}]}
+        self.assertTrue(self.cmd.passes_filter(asset))
 
     @patch("assets.management.commands.sync_to_tenable.tenable_export_vulns")
     @patch("assets.management.commands.sync_to_tenable.tenable_export_web_app_vulns")
-    def test_get_vulns_per_asset(self, mock_web_vulns, mock_asset_vulns):
+    @patch("assets.management.commands.sync_to_tenable.tenable_export_image_vulns")
+    def test_get_vulns_per_asset(self,mock_image_vulns, mock_web_vulns, mock_asset_vulns):
         """
         Tests that the get_vulns_per_asset() method accurately returns a dict of vuln lists per asset.
         """
         asset1, asset2 = Agen().generate(2)
         mock_asset_vulns.return_value = []
         mock_web_vulns.return_value = []
+        mock_image_vulns.return_value = []
 
         # Tests
         # Multiple assigned to diff assets
@@ -73,6 +81,7 @@ class ExportsTestCase(TestCase):
         # Data comes from web app & asset exports
         vulns1 = [{"finding_id": "1", "asset": {"uuid": asset1.tenable_id}}, {"finding_id": "2", "asset": {"uuid": asset2.tenable_id}}]
         vulns2 = [{"finding_id": "3", "asset": {"uuid": asset1.tenable_id}}, {"finding_id": "4", "asset": {"uuid": asset2.tenable_id}}]
+        vulns3 = [{""}]
         mock_asset_vulns.return_value = vulns1
         mock_web_vulns.return_value = vulns2
 
@@ -89,8 +98,9 @@ class ExportsTestCase(TestCase):
         self.assertIn({"finding_id": "4", "asset": {"uuid": asset2.tenable_id}}, results[asset2.tenable_id])
 
         # No vulns retrieved
-        mock_asset_vulns.return_value = {}
-        mock_web_vulns.return_value = {}
+        mock_asset_vulns.return_value = []
+        mock_web_vulns.return_value = []
+        mock_image_vulns.return_value = []
         results = self.cmd.get_vulns_per_asset()
         self.assertEqual(results, {})
 

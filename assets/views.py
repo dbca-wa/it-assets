@@ -90,17 +90,6 @@ class AssetAPIResource(View):
 class VulnerabilityAPIResource(View):
     """An API view that returns JSON of assets."""
 
-    # Classes used to lookup values for filtering
-    SEVERITY_LOOKUP = {
-        "INFO": Severity.INFO,
-        "LOW": Severity.LOW,
-        "MEDIUM": Severity.MEDIUM,
-        "HIGH": Severity.HIGH,
-        "CRITICAL": Severity.CRITICAL,
-    }
-    SEVERITY_MOD_TYPE_LOOKUP = {"NONE": SeverityMT.NONE, "RECASTED": SeverityMT.RECASTED, "ACCEPTED": SeverityMT.ACCEPTED}
-    STATE_LOOKUP = {"OPEN": State.OPEN, "REOPENED": State.REOPENED, "FIXED": State.FIXED}
-
     @method_decorator(cache_control(max_age=settings.API_RESPONSE_CACHE_SECONDS, private=True))
     def get(self, request, *args, **kwargs) -> JsonResponse | HttpResponseForbidden:
         """

@@ -389,11 +389,17 @@ class VulnerabilityAdmin(admin.ModelAdmin):
         if obj and obj.plugin and obj.plugin.get("vpr"):
             return pprint_json(data=obj.plugin["vpr"])
 
+    def raw_vuln_data_pprint(self, obj=None):
+        if obj and obj.raw_vuln_data:
+            return pprint_json(data=obj.raw_vuln_data)
+
+
     plugin_pprint.short_description = "Plugin"
     port_pprint.short_description = "Port"
     scan_pprint.short_description = "Scan"
     software_vulns_pprint.short_description = "Software Vulnerabilities"
     vpr_pprint.short_description = "VPR"
+    raw_vuln_data_pprint.short_description = "Raw Vulnerability Data"
 
     # ==========================================
     #       Admin list & change view config
@@ -456,6 +462,7 @@ class VulnerabilityAdmin(admin.ModelAdmin):
         "port_pprint",
         "scan_pprint",
         "software_vulns_pprint",
+        "raw_vuln_data_pprint",
         "systems",
         "projects",
     )
@@ -530,6 +537,7 @@ class VulnerabilityAdmin(admin.ModelAdmin):
                     "port_pprint",
                     "scan_pprint",
                     "software_vulns_pprint",
+                    "raw_vuln_data_pprint",
                 ),
             },
         ),
