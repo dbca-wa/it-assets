@@ -90,17 +90,6 @@ class AssetAPIResource(View):
 class VulnerabilityAPIResource(View):
     """An API view that returns JSON of assets."""
 
-    # Classes used to lookup values for filtering
-    SEVERITY_LOOKUP = {
-        "INFO": Severity.INFO,
-        "LOW": Severity.LOW,
-        "MEDIUM": Severity.MEDIUM,
-        "HIGH": Severity.HIGH,
-        "CRITICAL": Severity.CRITICAL,
-    }
-    SEVERITY_MOD_TYPE_LOOKUP = {"NONE": SeverityMT.NONE, "RECASTED": SeverityMT.RECASTED, "ACCEPTED": SeverityMT.ACCEPTED}
-    STATE_LOOKUP = {"OPEN": State.OPEN, "REOPENED": State.REOPENED, "FIXED": State.FIXED}
-
     @method_decorator(cache_control(max_age=settings.API_RESPONSE_CACHE_SECONDS, private=True))
     def get(self, request, *args, **kwargs) -> JsonResponse | HttpResponseForbidden:
         """
@@ -121,32 +110,32 @@ class VulnerabilityAPIResource(View):
             # By severity
             if "severity" in self.request.GET:
                 sev_val = self.request.GET["severity"].upper()
-                if sev_val in self.SEVERITY_LOOKUP:  # Standard severity filter
-                    queryset = queryset.filter(severity=self.SEVERITY_LOOKUP[sev_val])
-                elif sev_val.startswith("GT_") and sev_val[3:] in self.SEVERITY_LOOKUP:  # Greater than filter
-                    queryset = queryset.filter(severity__gt=self.SEVERITY_LOOKUP[sev_val[3:]])
-                elif sev_val.startswith("NOT_") and sev_val[4:] in self.SEVERITY_LOOKUP:  # Exclusion filter
-                    queryset = queryset.exclude(severity=self.SEVERITY_LOOKUP[sev_val[4:]])
+                if sev_val in Severity.LOOKUP:  # Standard severity filter
+                    queryset = queryset.filter(severity=Severity.LOOKUP[sev_val])
+                elif sev_val.startswith("GT_") and sev_val[3:] in Severity.LOOKUP:  # Greater than filter
+                    queryset = queryset.filter(severity__gt=Severity.LOOKUP[sev_val[3:]])
+                elif sev_val.startswith("NOT_") and sev_val[4:] in Severity.LOOKUP:  # Exclusion filter
+                    queryset = queryset.exclude(severity=Severity.LOOKUP[sev_val[4:]])
                 else:  # non-existent
                     queryset = Vulnerability.objects.none()
 
             # By Severity mod type
             if "severity_modification_type" in self.request.GET:
                 sev_md_val = self.request.GET["severity_modification_type"].upper()
-                if sev_md_val in self.SEVERITY_MOD_TYPE_LOOKUP:  # Standard severity mod type filter
-                    queryset = queryset.filter(severity_modification_type=self.SEVERITY_MOD_TYPE_LOOKUP[sev_md_val])
-                elif sev_md_val.startswith("NOT_") and sev_md_val[4:] in self.SEVERITY_MOD_TYPE_LOOKUP:  # Exclusion filter
-                    queryset = queryset.exclude(severity_modification_type=self.SEVERITY_MOD_TYPE_LOOKUP[sev_md_val[4:]])
+                if sev_md_val in SeverityMT.LOOKUP:  # Standard severity mod type filter
+                    queryset = queryset.filter(severity_modification_type=SeverityMT.LOOKUP[sev_md_val])
+                elif sev_md_val.startswith("NOT_") and sev_md_val[4:] in SeverityMT.LOOKUP:  # Exclusion filter
+                    queryset = queryset.exclude(severity_modification_type=SeverityMT.LOOKUP[sev_md_val[4:]])
                 else:  # non-existent
                     queryset = Vulnerability.objects.none()
 
             # By state
             if "state" in self.request.GET:
                 state_val = self.request.GET["state"].upper()
-                if state_val in self.STATE_LOOKUP:  # Standard state filter
-                    queryset = queryset.filter(state=self.STATE_LOOKUP[state_val])
-                elif state_val.startswith("NOT_") and state_val[4:] in self.STATE_LOOKUP:  # Exclusion filter
-                    queryset = queryset.exclude(state=self.STATE_LOOKUP[state_val[4:]])
+                if state_val in State.LOOKUP:  # Standard state filter
+                    queryset = queryset.filter(state=State.LOOKUP[state_val])
+                elif state_val.startswith("NOT_") and state_val[4:] in State.LOOKUP:  # Exclusion filter
+                    queryset = queryset.exclude(state=State.LOOKUP[state_val[4:]])
                 else:  # non-existent
                     queryset = Vulnerability.objects.none()
             # by asset name

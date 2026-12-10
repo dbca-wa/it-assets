@@ -13,7 +13,7 @@ from django.utils.timezone import localtime as now
 from github import Github
 
 from dbca_utils.models import ActiveMixin
-from assets.enum_library import Severity, SeverityMT, State
+from assets.enum_library import Severity, SeverityMT, State, AssetSource
 from itsystems.models import ITSystemRecord, Project
 from organisation.models import DepartmentUser
 
@@ -102,9 +102,17 @@ class Asset(ActiveMixin):
             models.Index(fields=["name"], name="name_index"),
             models.Index(fields=["last_seen"], name="last_seen_index"),
         ]
+    # Choices for asset source
+    SOURCE_CHOICES = {
+        AssetSource.VULN_MANAGEMENT: "Tenable Vuln Management",
+        AssetSource.CLOUD_SECURITY: "Tenable Cloud Security",
+        AssetSource.ADMIN: "IT Assets Admin",
+        AssetSource.UNKNOWN: "Unknown"
+    }
 
     tenable_id = models.CharField(max_length=255, unique=True, verbose_name="tenable_id", editable=False)
     name = models.CharField(max_length=255, unique=False, null=True, blank=True, verbose_name="Name")
+    source = models.PositiveSmallIntegerField(choices=SOURCE_CHOICES, verbose_name="Asset Source",help_text="Data source of this asset", default=AssetSource.UNKNOWN)
     aliases = models.JSONField(verbose_name="Alternate names", default=list, null=True, blank=True, editable=False)
     description = models.TextField(null=True, blank=True, verbose_name="Description")
     notes = models.TextField(null=True, blank=True, verbose_name="Notes")
@@ -122,10 +130,15 @@ class Asset(ActiveMixin):
         related_name="related_assets",
         help_text="IT Systems associated with this asset",
     )
-    os = models.CharField(max_length=255, verbose_name="OS", null=True, blank=True)
+    os = models.CharField(
+        max_length=255,
+        verbose_name="Primary OS",
+        null=True,
+        blank=True
+        )
     os_version = models.CharField(
         max_length=255,
-        verbose_name="OS Version",
+        verbose_name="Primary OS Version",
         null=True,
         blank=True,
         validators=[
@@ -140,13 +153,21 @@ class Asset(ActiveMixin):
     ipv4_list = models.JSONField(default=list, null=True, blank=True)
     first_seen = models.DateTimeField(
         verbose_name="First Seen",
+        help_text="First time this asset was seen by Tenable",
         null=True,
         blank=True,
     )
     last_seen = models.DateTimeField(
         verbose_name="Last Seen",
+        help_text="Last time this asset was seen by Tenable",
         null=True,
         blank=True,
+    )
+    last_synced = models.DateTimeField(
+        verbose_name="Last Synced",
+        help_text="Last time this asset was synchronised to Tenable",
+        null=True,
+        blank=True
     )
     last_modified = models.DateTimeField(auto_now=True, verbose_name="Last Modified")
     tenable_data = models.JSONField(
@@ -229,6 +250,9 @@ class Asset(ActiveMixin):
         """Returns a string representation of each tag"""
         return ", ".join([f"{t.category.name}: {t.name}" for t in self.tags.all()]) if self.tags.all().exists() else ""
 
+    def is_container_image(self)->bool:
+        return self.source == AssetSource.CLOUD_SECURITY
+
     def save(self, *args, **kwargs):
         """
         Overrides the default save method.
@@ -251,53 +275,88 @@ class Asset(ActiveMixin):
 
         # Update asset data if any
         if tenable_data:
+            # Meta data update
+            self.last_synced = now()
             # convenience rename
             t = tenable_data
             # Raw data set
             self.tenable_data = t
-            # Meta-data update
-            if t.get("timestamps"):
-                self.first_seen = convert_iso(t["timestamps"].get("first_seen"))
-                self.last_seen = convert_iso(t["timestamps"].get("last_seen"))
-            # Set ID
-            self.tenable_id = t.get("id")
-            # Retrieve Aliases & IPv4s
-            aliases = []
-            if t.get("network"):
-                self.ipv4_list = t["network"].get("ipv4s")
-                if t["network"].get("hostnames"):
-                    aliases.append(t["network"]["hostnames"][0].split(".")[0])
-                    aliases.extend(t["network"]["hostnames"])
-                if t["network"].get("fqdns"):
-                    # If it's found through a web app scan, use the FQDN as the primary alias, otherwise treat as normal
-                    if "webapp" in t["types"]:
-                        aliases.extend(t["network"]["fqdns"])
+
+            # Set asset source
+            if self.source is AssetSource.UNKNOWN:
+                if len(t)>0:
+                    if t.get("Type","") == "ContainerImage":
+                        # Container images are exclusively source from cloud security
+                        self.source = AssetSource.CLOUD_SECURITY
                     else:
-                        aliases.append(t["network"]["fqdns"][0].split(".")[0])
-                        aliases.extend(t["network"]["fqdns"])
-            if t.get("agent_names"):
-                aliases.extend(t["agent_names"])
-            # Set name & aliases
-            self.aliases = []  # clear aliases
-            self.name = None
-            if aliases:
-                self.name = aliases[0]
-                self.aliases = list(set(aliases))  # set aliases without duplicates
+                        self.source = AssetSource.VULN_MANAGEMENT
 
-            # Set OS & OS Version, and OS list
-            self.os, self.os_version = (
-                self.__split_tenable_os_and_version(t["operating_systems"][0]) if len(t.get("operating_systems", [])) > 0 else (None, None)
-            )
-            self.os_list = [os for os in t.get("operating_systems", []) if os]  # filters out empty values
+            if self.is_container_image():
+                # Meta-data Update
+                self.first_seen = convert_iso(t["CreationTime"])
+                self.last_seen = convert_iso(t["SyncTime"])
+                # No Aliases or IPv4
+                self.name = t["Name"]
+                self.aliases = [self.name]
+                # Set OS & OS Version, and OS list
+                if t["OperatingSystem"]:
+                        self.os, self.os_version = (
+                            self.__split_tenable_os_and_version(t["OperatingSystem"])
+                        )
+                        self.os_list = [t["OperatingSystem"]]
+                # Replace tags
+                self.tags.clear()
+                # Add new tags
+                self.add_tag(tag="Container Image", category="Devices")
+                if t["OperatingSystemType"]:
+                    self.add_tag(tag=t["OperatingSystemType"], category="OS")
+                for label in t.get("Labels",[]):
+                    self.add_tag(tag=label,category="Image Label")
+                if self.has_tag(tag="OS End-of-Life", category="Image Label"):
+                    self.add_tag(tag="Image SEoL", category="SEoL")
+                    self.add_tag(tag=f"{t["OperatingSystemType"]} SEoL", category="SEoL")
+            else:
+                # Meta-data update
+                if t.get("timestamps"):
+                    self.first_seen = convert_iso(t["timestamps"].get("first_seen"))
+                    self.last_seen = convert_iso(t["timestamps"].get("last_seen"))
+                # Retrieve Aliases & IPv4s
+                aliases = []
+                if t.get("network"):
+                    self.ipv4_list = t["network"].get("ipv4s")
+                    if t["network"].get("hostnames"):
+                        aliases.append(t["network"]["hostnames"][0].split(".")[0])
+                        aliases.extend(t["network"]["hostnames"])
+                    if t["network"].get("fqdns"):
+                        # If it's found through a web app scan, use the FQDN as the primary alias, otherwise treat as normal
+                        if "webapp" in t["types"]:
+                            aliases.extend(t["network"]["fqdns"])
+                        else:
+                            aliases.append(t["network"]["fqdns"][0].split(".")[0])
+                            aliases.extend(t["network"]["fqdns"])
+                if t.get("agent_names"):
+                    aliases.extend(t["agent_names"])
+                # Set name & aliases
+                self.aliases = []  # clear aliases
+                self.name = None
+                if aliases:
+                    self.name = aliases[0]
+                    self.aliases = list(set(aliases))  # set aliases without duplicates
 
-            # Replace tags
-            self.tags.clear()
-            # Add new tags
-            for tag in self.tenable_data.get("tags", []):
-                self.add_tag(tag=tag["value"], category=tag["key"])
-            # For web apps, add a web app tag if it's not present
-            if "webapp" in tenable_data.get("types", []) and not self.has_tag(tag="Web App", category="Devices"):
-                self.add_tag(tag="Web App", category="Devices")
+                # Set OS & OS Version, and OS list
+                self.os, self.os_version = (
+                    self.__split_tenable_os_and_version(t["operating_systems"][0]) if len(t.get("operating_systems", [])) > 0 else (None, None)
+                )
+                self.os_list = [os for os in t.get("operating_systems", []) if os]  # filters out empty values
+
+                # Replace tags
+                self.tags.clear()
+                # Add new tags
+                for tag in self.tenable_data.get("tags", []):
+                    self.add_tag(tag=tag["value"], category=tag["key"])
+                # For web apps, add a web app tag if it's not present
+                if "webapp" in tenable_data.get("types", []) and not self.has_tag(tag="Web App", category="Devices"):
+                    self.add_tag(tag="Web App", category="Devices")
 
         # Updates vulnerability data if any
         for vuln in vuln_data:
@@ -314,17 +373,18 @@ class Asset(ActiveMixin):
         Note, this method does not automatically update any total vuln stats.
         You can optionally set refresh_stats to True in order to have total_vulns, total_active_vulns, and total_critical_vulns updated to match any changes.
         """
-        if vuln["asset"].get("uuid") == self.tenable_id:
-            new_vuln, created = Vulnerability.objects.get_or_create(
-                finding_id=vuln["finding_id"], defaults={"asset": self, "raw_vuln_data": vuln}
-            )
-            if created:
-                new_vuln.update_from_raw_vuln_data()
-            else:
-                new_vuln.update_from_raw_vuln_data(raw_vuln_data=vuln)
 
-            if refresh_stats:
-                self.__refresh_vuln_stats()
+        finding_id = f"{vuln["Id"]}_{self.tenable_id}" if self.is_container_image() else vuln["finding_id"]
+        new_vuln, created = Vulnerability.objects.get_or_create(
+            finding_id=finding_id, defaults={"asset": self, "raw_vuln_data": vuln}
+        )
+        if created:
+            new_vuln.update_from_raw_vuln_data()
+        else:
+            new_vuln.update_from_raw_vuln_data(raw_vuln_data=vuln)
+
+        if refresh_stats:
+            self.__refresh_vuln_stats()
 
     def remove_vuln(self, finding_id: str, refresh_stats: bool = False) -> None:
         """
@@ -516,32 +576,63 @@ class Vulnerability(models.Model):
         """
         if raw_vuln_data is not None:
             self.raw_vuln_data = raw_vuln_data
-
+        
         if self.raw_vuln_data:
-            data = self.raw_vuln_data
-            self.output = data.get("output")
-            self.plugin = data.get("plugin", {})
-            self.port = data.get("port", {})
-            self.recast_reason = data.get("recast_reason")
-            self.recast_rule_uuid = data.get("recast_rule_uuid")
-            self.scan = data.get("scan", {})
-            self.severity = data.get("severity_id")
-            self.severity_default = data.get("severity_default_id")
-            self.severity_modification_type = (
-                data["severity_modification_type"][0].upper() if data.get("severity_modification_type") else None
-            )
-            self.first_found = convert_iso(data.get("first_found"))
-            self.last_fixed = convert_iso(data.get("last_fixed"))
-            self.last_found = convert_iso(data.get("last_found"))
-            self.indexed = data.get("indexed")
-            self.state = data["state"][0].upper() if data.get("state") else None
-            self.source = data.get("source")
-            self.finding_id = data.get("finding_id")
-            self.resurfaced_date = convert_iso(data.get("resurfaced_date"))
-            self.time_taken_to_fix = data.get("time_taken_to_fix")
-            self.software_vulns = data.get("software_vulns", [])
-
-        self.save()
+            # Base Case - Standard vuln
+            if not self.asset.is_container_image():
+                    data = self.raw_vuln_data
+                    self.output = data.get("output")
+                    self.plugin = data.get("plugin", {})
+                    self.port = data.get("port", {})
+                    self.recast_reason = data.get("recast_reason")
+                    self.recast_rule_uuid = data.get("recast_rule_uuid")
+                    self.scan = data.get("scan", {})
+                    self.severity = data.get("severity_id")
+                    self.severity_default = data.get("severity_default_id")
+                    self.severity_modification_type = (
+                        data["severity_modification_type"][0].upper() if data.get("severity_modification_type") else None
+                    )
+                    self.first_found = convert_iso(data.get("first_found"))
+                    self.last_fixed = convert_iso(data.get("last_fixed"))
+                    self.last_found = convert_iso(data.get("last_found"))
+                    self.indexed = data.get("indexed")
+                    self.state = data["state"][0].upper() if data.get("state") else None
+                    self.source = data.get("source")
+                    self.resurfaced_date = convert_iso(data.get("resurfaced_date"))
+                    self.time_taken_to_fix = data.get("time_taken_to_fix")
+                    self.software_vulns = data.get("software_vulns", [])
+            # Container Image vulns - Adapted to match the base case
+            elif self.asset.is_container_image():
+                data = self.raw_vuln_data
+                # Severity, SeverityMT, and State
+                self.severity = Severity.LOOKUP.get(data["Severity"].upper(),Severity.INFO)
+                self.severity_default = self.severity
+                self.severity_modification_type = SeverityMT.NONE if data["Status"] != "Ignored" else SeverityMT.ACCEPTED
+                if data["Status"] == "Closed":
+                    self.state = State.FIXED
+                elif data["SubStatus"] == "Reopened":
+                    self.state = State.REOPENED
+                else:
+                    self.state = State.OPEN
+                # Output 
+                self.output = data["Description"]
+                # Faux plugin based on policy and remediation data
+                self.plugin = {
+                    "id": data["Policy"]["Id"],
+                    "name": data["Policy"]["Name"],
+                    "description":data["Policy"]["Description"],
+                    "synopsis":data["Policy"]["Name"],
+                    "solution":data["Remediation"]["Console"]["Steps"],
+                    "family": data["Policy"]["Category"],
+                    "cve": data["Vulnerabilities"],
+                    "has_patch": True,
+                }
+                # Date-time data
+                self.first_found = convert_iso(data["CreationTime"])
+                self.last_fixed = convert_iso(data["StatusUpdateTime"]) if self.state == State.FIXED else None
+                self.last_found = convert_iso(data["VulnerabilityScanTime"])
+                self.resurfaced_date = convert_iso(data["StatusUpdateTime"]) if self.state == State.REOPENED else None
+            self.save()
 
     @property
     def asset_name(self) -> str:

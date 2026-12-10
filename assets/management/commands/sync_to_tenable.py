@@ -4,7 +4,7 @@ from django.utils.timezone import localtime as now
 
 from django.core.management.base import BaseCommand
 
-from assets.tenable_requests import tenable_export_assets, tenable_export_vulns, tenable_export_web_app_vulns
+from assets.tenable_requests import tenable_export_assets, tenable_export_vulns, tenable_export_web_app_vulns, tenable_export_images, tenable_export_image_vulns
 from assets.models import Asset, Vulnerability
 
 from django.conf import settings
@@ -25,7 +25,7 @@ class Command(BaseCommand):
             # Prune aged-out vulns
             self.prune_aged_out_vulns()
             # Retrieve assets
-            assets = tenable_export_assets()
+            assets = tenable_export_assets() + tenable_export_images()
             # Retrieve vulns
             vulns = self.get_vulns_per_asset()
             # Update asset and vuln database
@@ -48,7 +48,7 @@ class Command(BaseCommand):
             #     fail_silently=True,
             # )
 
-    def update_assets_and_vulns(self, assets: list[Asset], vulns: list[dict[str, Vulnerability]]):
+    def update_assets_and_vulns(self, assets: list[dict], vulns: dict[str, Vulnerability]):
         """
         Loads all assets and vulnerabilities into the database, updating existing records and creating new ones where applicable.
         Separated into it's own method for easier testing.
@@ -66,7 +66,8 @@ class Command(BaseCommand):
             count += 1
             # If it's a valid asset, add or update it the asset and any associated vulns
             if self.passes_filter(asset):
-                found_asset, created = Asset.all_states.get_or_create(tenable_id=asset["id"])
+                asset_id = asset["id"] if "id" in asset else asset["Id"]
+                found_asset, created = Asset.all_states.get_or_create(tenable_id=asset_id)
                 if found_asset.is_active():  # Ignores decommissioned assets
                     found_asset.update_from_raw_data(tenable_data=asset, vuln_data=vulns.get(found_asset.tenable_id, []))
                     if created:
@@ -97,7 +98,7 @@ class Command(BaseCommand):
 
         valid = None
         filtered_devices = settings.TENABLE_EXPORT_DEVICE_TAG_BLACKLIST
-        if "webapp" in str(asset.get("types")):
+        if "webapp" in str(asset.get("types")) or asset.get("Type") == "ContainerImage":
             valid = True
         else:
             # Gets all valid device tag values
@@ -112,7 +113,7 @@ class Command(BaseCommand):
                 valid = False
         return valid
 
-    def get_vulns_per_asset(self) -> list[dict[str, Vulnerability]]:
+    def get_vulns_per_asset(self) -> dict[str, Vulnerability]:
         """
         Retrieves vulnerabilities for each asset, returning a the dict of vuln lists per asset uuid {tenable_uuid <str> : [{vuln},]}
         """
@@ -128,11 +129,23 @@ class Command(BaseCommand):
                         vuln_store[vuln["asset"]["uuid"]].append(vuln)
                     else:
                         vuln_store[vuln["asset"]["uuid"]] = [vuln]
+            # Retrieve every image vuln and add it to the vuln store
+            for vuln in tenable_export_image_vulns():
+                # Append CVEs and Vuln scan time to each finding
+                if len(vuln["Findings"])>0:
+                    # Pass through CVE and vuln scan time data to each finding record
+                    cves = [x["Id"].upper() for x in vuln["Vulnerabilities"]]
+                    scan_time = vuln["VulnerabilityScanTime"]
+                    for finding in vuln["Findings"]:
+                        finding["Vulnerabilities"] = cves
+                        finding["VulnerabilityScanTime"] = scan_time
+                    # append finding to vuln store
+                    vuln_store[vuln["Id"]] = vuln["Findings"]
         except Exception as exc:
             self.logger.warning("Failed to sync Tenable vulns", exc_info=exc)
 
         return vuln_store
-
+ 
     def prune_aged_out_vulns(self):
         """
         Deletes any vulnerabilities in the database older than VULN_LAST_SEEN_LIMIT in days

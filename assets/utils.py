@@ -52,8 +52,7 @@ def post_with_retry(url: str, headers: dict, payload: dict, retries: int = 3) ->
     Makes a Post web request, retrying 429 errors after sleeping and raising other errors.
     Retries 429 errors 1 time by default.
     """
-    json_payload = json.dumps(payload)
-    return __wr_with_retry(lambda: requests.post(url, json=json_payload, headers=headers), retries)
+    return __wr_with_retry(lambda: requests.post(url, json=payload, headers=headers), retries)
 
 
 def __wr_with_retry(request: Callable, retries: int) -> requests.Response:

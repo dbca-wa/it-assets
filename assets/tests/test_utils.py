@@ -100,7 +100,7 @@ class UtilsTestCase(TestCase):
         self.assertEqual(resp.content, "true")
         self.assertEqual(mock_sleep.call_count, 4)
         mock_post.assert_called_once()
-        mock_post.assert_called_with("", json=json.dumps({"test": "test"}), headers={})
+        mock_post.assert_called_with("", json={"test": "test"}, headers={})
         resp.raise_for_status.assert_called_once()
 
 
