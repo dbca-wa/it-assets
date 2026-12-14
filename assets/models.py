@@ -129,6 +129,15 @@ class Asset(ActiveMixin):
         verbose_name="Associated IT Systems",
         related_name="related_assets",
         help_text="IT Systems associated with this asset",
+    )    
+    repository = models.ForeignKey(
+        "Repository",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        verbose_name="Associated code repository",
+        related_name="related_repository",
+        help_text="Code repository associated with this asset",
     )
     os = models.CharField(
         max_length=255,
@@ -251,7 +260,8 @@ class Asset(ActiveMixin):
         return ", ".join([f"{t.category.name}: {t.name}" for t in self.tags.all()]) if self.tags.all().exists() else ""
 
     def is_container_image(self)->bool:
-        return self.source == AssetSource.CLOUD_SECURITY
+        """Returns a True if the asset is a container image, else returns False"""
+        return self.source == AssetSource.CLOUD_SECURITY and self.has_tag(category="Devices", tag="Container Image")
 
     def save(self, *args, **kwargs):
         """
@@ -291,7 +301,8 @@ class Asset(ActiveMixin):
                     else:
                         self.source = AssetSource.VULN_MANAGEMENT
 
-            if self.is_container_image():
+            # Container Image
+            if self.source == AssetSource.CLOUD_SECURITY:
                 # Meta-data Update
                 self.first_seen = convert_iso(t["CreationTime"])
                 self.last_seen = convert_iso(t["SyncTime"])
@@ -315,6 +326,13 @@ class Asset(ActiveMixin):
                 if self.has_tag(tag="OS End-of-Life", category="Image Label"):
                     self.add_tag(tag="Image SEoL", category="SEoL")
                     self.add_tag(tag=f"{t["OperatingSystemType"]} SEoL", category="SEoL")
+                if self.repository == None:
+                    # get or creates a repository, links it to this record and adds the system to itself if possible
+                    self.__assign_repository_from_tenable_data()
+                else:
+                    # Appends the repository's linked IT System to it's own systems list
+                    self.__sync_systems_from_repository()
+            # Standard asset or web app  
             else:
                 # Meta-data update
                 if t.get("timestamps"):
@@ -474,6 +492,38 @@ class Asset(ActiveMixin):
         """
         return self.tags.filter(name=tag, category__name=category).exists()
 
+    def __assign_repository_from_tenable_data(self):
+        """
+        Gets or creates a repository from internal tenable data.
+        Separated into it's own method for testing ease.
+        """
+        if self.tenable_data.get("ImageLabels"):
+            # Retrieve all image labels that match the required label key names
+            labels = {
+                x["Key"]:x["Value"] for x in self.tenable_data["ImageLabels"]
+                if x["Key"] in settings.CODE_REPOSITORY_IMAGE_LABELS
+            }
+            # If any matching labels were found, use the repository model to get_or_create the highest priority repo url
+            if len(labels)>0:
+                for repo_label in settings.CODE_REPOSITORY_IMAGE_LABELS:
+                    repo_url = labels.get(repo_label)
+                    if repo_url:
+                        # Only automatically created a repo record if it's an org repo
+                        if any(repo_url.startswith(prefix) for prefix in settings.ORGANISATION_REPOSITORY_PREFIXES):
+                            self.repository, _ = Repository.objects.get_or_create(url=repo_url)
+                        else:
+                            code_repos = Repository.objects.filter(url=repo_url)
+                            self.repository = code_repos.first() if code_repos.exists() else None
+
+                        self.__sync_systems_from_repository()
+                        # Exit loop early to preserve label priority
+                        break
+
+    def __sync_systems_from_repository(self):
+        """utility method to append any it system from a linked repo"""
+        if self.repository and self.repository.it_system:
+            self.systems.add(self.repository.it_system)
+
     def __split_tenable_os_and_version(self, os_string: str) -> tuple[str | None, str | None]:
         """
         Converts a tenable OS string into an OS & version number.
@@ -482,7 +532,7 @@ class Asset(ActiveMixin):
         os, version = (None, None)
         if os_string:
             version_regex = r"\d+\.\d+(?:\.\d+)?"  # Looks for Major.Minor or Major.Minor.Patch
-            if "Debian" in os_string:
+            if "Debian GNU/Linux" in os_string:
                 version_regex = r"\d{1,2}"  # Looks only for Major
             match = re.search(version_regex, os_string)
             if match:
@@ -602,7 +652,7 @@ class Vulnerability(models.Model):
                     self.time_taken_to_fix = data.get("time_taken_to_fix")
                     self.software_vulns = data.get("software_vulns", [])
             # Container Image vulns - Adapted to match the base case
-            elif self.asset.is_container_image():
+            else:
                 data = self.raw_vuln_data
                 # Severity, SeverityMT, and State
                 self.severity = Severity.LOOKUP.get(data["Severity"].upper(),Severity.INFO)

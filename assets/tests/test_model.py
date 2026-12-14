@@ -1,14 +1,14 @@
 from datetime import datetime, timedelta
 from random import Random
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils.crypto import get_random_string
 from django.utils.html import escape
 from django.utils.timezone import localtime as now
 from mixer.backend.django import mixer
 
 from assets.enum_library import Severity, SeverityMT, State, AssetSource
-from assets.models import Asset, Vulnerability
+from assets.models import Asset, Vulnerability, Repository
 from itsystems.models import ITSystemRecord
 from organisation.models import DepartmentUser
 
@@ -387,6 +387,142 @@ class AssetModelTestCase(TestCase):
         self.assertEqual(self.asset1.operating_systems, "")
         self.assertIsNone(self.asset1.name)
 
+    @override_settings(ORGANISATION_REPOSITORY_PREFIXES=["https://github.com/abc/","https://github.com/123/"])
+    def test_update_from_raw_data_image(self):
+        # Init relevant data for testing
+        repo_name = get_random_string(20)
+        digest = get_random_string(20)
+        creation_time = now() - timedelta(days=20)
+        sync_time = now() - timedelta(hours=5)
+        last_scan_time = now() - timedelta(days=2)
+        repo_owner = "abc"      
+        repo_high_priority = f"https://github.com/{repo_owner}/{repo_name}"
+        repo_low_priority = f"https://github.com/123{get_random_string(3)}/{get_random_string(20)}"
+        data = {
+            "Clusters": [
+                {
+                    "Name": get_random_string(20)
+                }
+            ],
+            "CreationTime": datetime_to_iso_utc(creation_time),
+            "Digest": f"sha256:{digest}",
+            "Id": f"ab/ghcr.io/{repo_owner}/{repo_name}/sha256:{digest}",
+            "ImageLabels": [
+                {
+                    "Key": "com.azure.dev.image.build.repository.uri",
+                    "Value": repo_low_priority
+                },
+                {
+                    "Key": "org.opencontainers.image.source",
+                    "Value": repo_high_priority
+                }
+            ],
+            "Labels": [
+                "OS End-of-Life",
+                "OS Unpatched"
+            ],
+            "Name": f"ghcr.io/{repo_owner}/{repo_name}:12-5.6",
+            "OperatingSystem": "Debian 11.11",
+            "OperatingSystemType": "Linux",
+            "Repository": None,
+            "RepositoryUri": f"ghcr.io/{repo_owner}/{repo_name}",
+            "SyncTime": datetime_to_iso_utc(sync_time),
+            "Tags": [],
+            "Type": "ContainerImage",
+            "Used": True,
+            "VirtualMachines": [
+                {
+                    "Name": get_random_string(20)
+                }
+            ],
+            "VulnerabilityScanTime": datetime_to_iso_utc(last_scan_time)
+        }
+        self.asset1.tags.clear()
+
+        # Run the update
+        self.asset1.update_from_raw_data(data)
+
+        # Validate that all fields are accurately populated for images
+        self.assertEqual(self.asset1.source,AssetSource.CLOUD_SECURITY)
+        self.assertTrue(self.asset1.has_tag(category="Devices",tag="Container Image"))
+        self.assertTrue(self.asset1.has_tag(category="SEoL",tag="Image SEoL"))
+        self.assertTrue(self.asset1.has_tag(category="SEoL",tag="Linux SEoL"))
+        self.assertTrue(self.asset1.has_tag(category="Image Label",tag="OS End-of-Life"))
+        self.assertTrue(self.asset1.has_tag(category="Image Label",tag="OS Unpatched"))
+        self.assertTrue(self.asset1.has_tag(tag="Linux", category="OS"))
+        self.assertEqual(self.asset1.os,"Debian")
+        self.assertEqual(self.asset1.os_version,"11.11")
+        self.assertEqual(self.asset1.name,f"ghcr.io/{repo_owner}/{repo_name}:12-5.6")
+        self.assertEqual(self.asset1.repository.url, repo_high_priority)
+        self.assertEqual(datetime_to_iso_utc(self.asset1.first_seen),datetime_to_iso_utc(creation_time + timedelta(hours=8)))
+        self.assertEqual(datetime_to_iso_utc(self.asset1.last_seen),datetime_to_iso_utc(sync_time + timedelta(hours=8)))
+        
+
+    @override_settings(ORGANISATION_REPOSITORY_PREFIXES=["https://github.com/abc/","https://github.com/123/"])
+    def test_assign_repository_from_tenable_data(self):
+        """
+        Validates that __assign_repository_from_tenable_data accurately creates and/ or assigns repos.
+        """
+        # Init relevant data for testing
+        repo_high_priority = f"https://github.com/abc/{get_random_string(20)}"
+        repo_low_priority = f"https://github.com/123{get_random_string(3)}/{get_random_string(20)}"
+
+        # Initializes asset as container image and saves image labels
+        data = {
+            "ImageLabels": [
+                {
+                    "Key": "com.azure.dev.image.build.repository.uri",
+                    "Value": repo_low_priority
+                },
+                {
+                    "Key": "org.opencontainers.image.source",
+                    "Value": repo_high_priority
+                }
+            ]
+        }
+        self.asset1.tenable_data = data
+        self.asset1.source = AssetSource.CLOUD_SECURITY
+        self.asset1.tags.clear()
+        self.asset1.add_tag(tag="Image Container", category="Devices")
+
+        # Assigns repository
+        self.asset1._Asset__assign_repository_from_tenable_data()
+        self.asset1.save()
+
+        # Tests that repository was successfully created and assigned
+        repos = Repository.objects.all()
+        self.assertEqual(repos.count(),1)
+        self.assertTrue(repos.filter(url=repo_high_priority).exists())
+        self.assertNotEqual(self.asset1.repository,None)
+        self.assertEqual(self.asset1.repository.url, repo_high_priority)
+
+        # Sets asset 1's repository to have it's IT System, then sets asset 2 to use it's repo
+        self.asset1.repository.it_system = self.asset1.systems.first()
+        self.asset1.repository.save()
+        data = {
+            "ImageLabels": [
+                {
+                    "Key": "source", # tests skipping invalid sources
+                    "Value": repo_low_priority
+                },
+                {
+                    "Key": "com.azure.dev.image.build.repository.uri", # tests usage of lower priority sources
+                    "Value": repo_high_priority # 
+                }
+            ]
+        }
+        self.asset2.tenable_data = data
+        self.asset2.source = AssetSource.CLOUD_SECURITY
+        self.asset2.tags.clear()
+        self.asset2.add_tag(tag="Image Container", category="Devices")
+        self.asset2._Asset__assign_repository_from_tenable_data()
+        self.asset2.save()
+
+        # Assert that no new repo was created, and that asset 2 changed to match asset1's system
+        repos = Repository.objects.all()
+        self.assertEqual(repos.count(),1)
+        self.assertTrue(repos.filter(url=repo_high_priority).exists())
+        self.assertEqual(self.asset1.systems.first(),self.asset2.systems.first())
 
 class VulnerabilityModelTestCase(TestCase):
     def test_update_from_raw_vuln_data(self):
@@ -746,13 +882,17 @@ class RandomAssetGenerator:
             description=mixer.RANDOM("16", "24.04", "10.1.8", "0.0.1"),
             contacts=mixer.blend(DepartmentUser),
             systems=mixer.blend(ITSystemRecord),
+            repository=None,
             first_seen=now() - timedelta(days=rand.randint(0, 30), hours=rand.randint(-24, 0)),
             last_seen=now() - timedelta(days=rand.randint(0, 30), hours=rand.randint(-24, 0)),
             total_vulns=0,
             total_active_vulns=0,
             total_critical_vulns=0,
-            source=AssetSource.VULN_MANAGEMENT,
+            source=AssetSource.UNKNOWN,
         )
 
     def generate(self, generations: int = 1) -> tuple[Asset]:
         return tuple([self.__create(self.rand) for i in range(generations)])
+
+def datetime_to_iso_utc(d: datetime) -> str:
+    return d.strftime("%Y-%m-%dT%H:%M:%SZ")

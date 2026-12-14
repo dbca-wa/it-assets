@@ -945,6 +945,7 @@ class AssetAdmin(admin.ModelAdmin):
         "contacts",
         "systems",
         "tags",
+        "repository"
     )
 
     readonly_fields = (
@@ -964,6 +965,7 @@ class AssetAdmin(admin.ModelAdmin):
         "status",
         "associated_projects",
         "last_synced",
+        "source"
     )
 
     fieldsets = (
@@ -973,6 +975,7 @@ class AssetAdmin(admin.ModelAdmin):
                 "fields": (
                     "name",
                     "asset_type",
+                    "source",
                     "status",
                     "active_vulns",
                     "active_critical_vulns",
@@ -991,6 +994,7 @@ class AssetAdmin(admin.ModelAdmin):
                     "contacts",
                     "systems",
                     "associated_projects",
+                    "repository",
                     "tags",
                 ),
             },
@@ -1068,7 +1072,7 @@ def export_vulns_action(queryset, critical_only: bool = False, simple: bool = Fa
 @admin.register(Repository)
 class RepositoryAdmin(admin.ModelAdmin):
     list_display = ("url", "it_system", "advisory_counts", "system_owner", "technology_custodian", "modified")
-
+    search_fields = ("url",)
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
         # Run sync_dependabot_alerts() on initial creation

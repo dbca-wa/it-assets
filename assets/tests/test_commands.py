@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 from assets.management.commands import sync_to_tenable
 from assets.tests.test_model import RandomVulnGenerator as Vgen, RandomAssetGenerator as Agen
-from assets.models import Repository, Vulnerability
+from assets.models import Repository, Vulnerability, Asset
+from assets.enum_library import AssetSource
 
 
 class ExportsTestCase(TestCase):
@@ -138,6 +139,43 @@ class ExportsTestCase(TestCase):
         self.assertFalse(Vulnerability.objects.filter(finding_id=close_id).exists())
         self.assertFalse(Vulnerability.objects.filter(finding_id=expired_id).exists())
         self.assertEqual(len(Vulnerability.objects.all()), 1)
+
+    def test_prune_unsynced_images(self):
+        """
+        Tests that images that aren't synced within a day are successfully deleted
+        """
+
+        # Assert that no other assets exists prior to testing
+        self.assertEqual(Asset.all_states.all().count(),0)
+
+        # Setup 1 unsynced image, 1 synced image, 1 unsynced asset, and 1 synced asset
+        # only the unsynced image should be deleted
+        (image_unsynced,image_synced,asset_synced,asset_unsynced) = Agen().generate(4)
+        image_unsynced.source = AssetSource.CLOUD_SECURITY
+        image_unsynced.last_synced = now()-timedelta(hours=25)
+        image_unsynced.add_tag(category="Devices",tag="Container Image")
+        image_unsynced.save()
+        image_synced.source = AssetSource.CLOUD_SECURITY
+        image_synced.last_synced = now()-timedelta(hours=4)
+        image_synced.add_tag(category="Devices",tag="Container Image")
+        image_synced.save()
+        asset_synced.source = AssetSource.VULN_MANAGEMENT
+        asset_synced.last_synced = now()-timedelta(hours=4)
+        asset_synced.save()
+        asset_unsynced.source = AssetSource.VULN_MANAGEMENT
+        asset_unsynced.last_synced = now()-timedelta(hours=25)
+        asset_unsynced.save()
+        unsynced_image_pk = image_unsynced.pk
+
+        # Assert that only the unsynced image was deleted
+        self.assertEqual(Asset.all_states.all().count(),4)
+        self.cmd.prune_unsynced_images()
+        assets = Asset.all_states.all()
+        self.assertEqual(len(assets),3)
+        self.assertFalse(
+            assets.filter(pk=unsynced_image_pk).exists()
+        )
+
 
 
 class SyncDependabotAlertsTestCase(TestCase):

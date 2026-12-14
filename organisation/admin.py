@@ -12,8 +12,8 @@ from itassets.admin_filters import DropdownFilterBoolean, DROPDOWN_TEMPLATE
 from itassets.utils import ModelDescMixin
 from itsystems.admin import ITSystemRecordAdmin, ProjectAdmin
 from itsystems.models import ITSystemRecord, Project
-from assets.models import Asset, AssetTag, AssetTagCategory, Vulnerability
-from assets.admin import AssetAdmin, AssetTagAdmin, AssetTagCategoryAdmin, VulnerabilityAdmin
+from assets.models import Asset, AssetTag, AssetTagCategory, Vulnerability, Repository
+from assets.admin import AssetAdmin, AssetTagAdmin, AssetTagCategoryAdmin, VulnerabilityAdmin, RepositoryAdmin
 
 from .models import AscenderActionLog, CostCentre, DepartmentUser, Location
 from .views import DepartmentUserExport, ProvisionAccountView
@@ -523,3 +523,4 @@ service_desk_admin_site.register(AssetTag, AssetTagAdmin)
 service_desk_admin_site.register(AssetTagCategory, AssetTagCategoryAdmin)
 service_desk_admin_site.register(Vulnerability, VulnerabilityAdmin)
 service_desk_admin_site.register(Project, ProjectAdmin)
+service_desk_admin_site.register(Repository, RepositoryAdmin)
