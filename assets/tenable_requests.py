@@ -60,13 +60,13 @@ class TenableExporter:
     def headers_with_api_key(self, headers) -> dict:
         return {**headers, "X-ApiKeys": get_tenable_key_string()}
 
-    def initiate_export(self, retries: int = 0) -> dict | None:
+    def initiate_export(self, retries: int = 3) -> dict | None:
         """
         Queries the Tenable Nessus endpoint to initate an export of all recorded assets, and returns the export uuid.
         If an automatic_retries number is specified, any 429 errors will automatically retry that many times.
         """
         url = self.alt_export_url if self.alt_export_url else self.base_url
-        response = post_with_retry(url=url, headers=self.export_headers, payload=self.export_payload, retries=3)
+        response = post_with_retry(url=url, headers=self.export_headers, payload=self.export_payload, retries=retries)
 
         return json.loads(response.content)
 

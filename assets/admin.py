@@ -1095,7 +1095,7 @@ class RepositoryAdmin(admin.ModelAdmin):
         return instance.advisory_severity_counts() or ""
 
     def system_owner(self, instance):
-        return instance.it_system.system_owner.name if instance.it_system.system_owner else ""
+        return instance.it_system.system_owner.name if instance.it_system and instance.it_system.system_owner else ""
 
     def technology_custodian(self, instance):
-        return instance.it_system.technology_custodian.name if instance.it_system.technology_custodian else ""
+        return instance.it_system.technology_custodian.name if instance.it_system and instance.it_system.technology_custodian else ""
