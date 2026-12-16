@@ -48,7 +48,7 @@ class ExportsTestCase(TestCase):
 
         # asset contains no tags and is a web app or container image - Valid
         asset = {"types": ["webapp"]}
-        self.assertTrue(self.cmd.passes_filter(asset))        
+        self.assertTrue(self.cmd.passes_filter(asset))
         asset = {"Type": "ContainerImage"}
         self.assertTrue(self.cmd.passes_filter(asset))
 
@@ -67,7 +67,7 @@ class ExportsTestCase(TestCase):
     @patch("assets.management.commands.sync_to_tenable.tenable_export_vulns")
     @patch("assets.management.commands.sync_to_tenable.tenable_export_web_app_vulns")
     @patch("assets.management.commands.sync_to_tenable.tenable_export_image_vulns")
-    def test_get_vulns_per_asset(self,mock_image_vulns, mock_web_vulns, mock_asset_vulns):
+    def test_get_vulns_per_asset(self, mock_image_vulns, mock_web_vulns, mock_asset_vulns):
         """
         Tests that the get_vulns_per_asset() method accurately returns a dict of vuln lists per asset.
         """
@@ -82,7 +82,6 @@ class ExportsTestCase(TestCase):
         # Data comes from web app & asset exports
         vulns1 = [{"finding_id": "1", "asset": {"uuid": asset1.tenable_id}}, {"finding_id": "2", "asset": {"uuid": asset2.tenable_id}}]
         vulns2 = [{"finding_id": "3", "asset": {"uuid": asset1.tenable_id}}, {"finding_id": "4", "asset": {"uuid": asset2.tenable_id}}]
-        vulns3 = [{""}]
         mock_asset_vulns.return_value = vulns1
         mock_web_vulns.return_value = vulns2
 
@@ -146,36 +145,33 @@ class ExportsTestCase(TestCase):
         """
 
         # Assert that no other assets exists prior to testing
-        self.assertEqual(Asset.all_states.all().count(),0)
+        self.assertEqual(Asset.all_states.all().count(), 0)
 
         # Setup 1 unsynced image, 1 synced image, 1 unsynced asset, and 1 synced asset
         # only the unsynced image should be deleted
-        (image_unsynced,image_synced,asset_synced,asset_unsynced) = Agen().generate(4)
+        (image_unsynced, image_synced, asset_synced, asset_unsynced) = Agen().generate(4)
         image_unsynced.source = AssetSource.CLOUD_SECURITY
-        image_unsynced.last_synced = now()-timedelta(hours=25)
-        image_unsynced.add_tag(category="Devices",tag="Container Image")
+        image_unsynced.last_synced = now() - timedelta(hours=25)
+        image_unsynced.add_tag(category="Devices", tag="Container Image")
         image_unsynced.save()
         image_synced.source = AssetSource.CLOUD_SECURITY
-        image_synced.last_synced = now()-timedelta(hours=4)
-        image_synced.add_tag(category="Devices",tag="Container Image")
+        image_synced.last_synced = now() - timedelta(hours=4)
+        image_synced.add_tag(category="Devices", tag="Container Image")
         image_synced.save()
         asset_synced.source = AssetSource.VULN_MANAGEMENT
-        asset_synced.last_synced = now()-timedelta(hours=4)
+        asset_synced.last_synced = now() - timedelta(hours=4)
         asset_synced.save()
         asset_unsynced.source = AssetSource.VULN_MANAGEMENT
-        asset_unsynced.last_synced = now()-timedelta(hours=25)
+        asset_unsynced.last_synced = now() - timedelta(hours=25)
         asset_unsynced.save()
         unsynced_image_pk = image_unsynced.pk
 
         # Assert that only the unsynced image was deleted
-        self.assertEqual(Asset.all_states.all().count(),4)
+        self.assertEqual(Asset.all_states.all().count(), 4)
         self.cmd.prune_unsynced_images()
         assets = Asset.all_states.all()
-        self.assertEqual(len(assets),3)
-        self.assertFalse(
-            assets.filter(pk=unsynced_image_pk).exists()
-        )
-
+        self.assertEqual(len(assets), 3)
+        self.assertFalse(assets.filter(pk=unsynced_image_pk).exists())
 
 
 class SyncDependabotAlertsTestCase(TestCase):
