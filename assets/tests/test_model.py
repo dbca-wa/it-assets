@@ -707,15 +707,12 @@ class VulnerabilityModelTestCase(TestCase):
 
     def test_update_from_raw_data_image(self):
         """Tests updating the raw data using cloud security findings"""
-        # generate assets for testing
+        # generate asset for testing
         gen = RandomAssetGenerator()
-        asset1, asset2 = gen.generate(2)
+        (asset1,) = gen.generate(1)
         asset1.source = AssetSource.CLOUD_SECURITY
-        asset2.source = AssetSource.CLOUD_SECURITY
         asset1.add_tag(tag="Container Image", category="Devices")
-        asset2.add_tag(tag="Container Image", category="Devices")
         asset1.save()
-        asset2.save()
 
         # Set vuln fields and data
         finding_id = "finding_id_1"
@@ -795,6 +792,7 @@ class VulnerabilityModelTestCase(TestCase):
         self.assertEqual(vuln1.solution, remediation_steps)
         self.assertEqual(vuln1.plugin_output, policy_name)
 
+        # Test ignored status
         vuln["Status"] = "Ignored"
         vuln["SubStatus"] = None
         asset1.update_from_raw_data(vuln_data = [vuln])
@@ -806,6 +804,7 @@ class VulnerabilityModelTestCase(TestCase):
         self.assertEqual(vuln1.last_fixed,None)
         self.assertEqual(vuln1.resurfaced_date,None)
         
+        # Test closed status
         vuln["Status"] = "Closed"
         asset1.update_from_raw_data(vuln_data = [vuln])
         self.assertEqual(asset1.vulns.count(),1)
@@ -815,8 +814,6 @@ class VulnerabilityModelTestCase(TestCase):
         self.assertEqual(vuln1.state, State.FIXED)
         self.assertEqual(datetime_to_iso_utc(vuln1.last_fixed - timedelta(hours=8)),status_update_time)
         self.assertEqual(vuln1.resurfaced_date,None)
-
-
 
 
     def test_vuln_properties(self):

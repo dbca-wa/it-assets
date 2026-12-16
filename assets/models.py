@@ -613,7 +613,7 @@ class Vulnerability(models.Model):
     indexed = models.DateTimeField(null=True, blank=True, verbose_name="Indexed")
     state = models.CharField(max_length=1, choices=STATE_CHOICES, verbose_name="State", null=True, blank=True)
     source = models.CharField(max_length=255, null=True, blank=True, verbose_name="Source")
-    finding_id = models.CharField(max_length=255, unique=True, verbose_name="Finding Id")
+    finding_id = models.CharField(max_length=255, unique=True, verbose_name="Finding Id", help_text="The tenable ID for this finding")
     resurfaced_date = models.DateField(null=True, blank=True, verbose_name="Resurfaced Date")
     time_taken_to_fix = models.IntegerField(null=True, blank=True, verbose_name="Time taken to fix (seconds)")
     software_vulns = models.JSONField(verbose_name="Software Vulns", default=list)

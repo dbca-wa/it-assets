@@ -26,11 +26,11 @@ class Command(BaseCommand):
             # Prune aged-out vulns
             self.prune_aged_out_vulns()
             # Retrieve assets
-            assets = tenable_export_images() #+ tenable_export_assets()
+            assets = tenable_export_assets() + tenable_export_images()
             # Retrieve vulns
-            # vulns = self.get_vulns_per_asset()
+            vulns = self.get_vulns_per_asset()
             # Update asset and vuln database
-            self.update_assets_and_vulns(assets, {})
+            self.update_assets_and_vulns(assets, vulns)
             # Prunes any container images not found in the last sync
             self.prune_unsynced_images()
 
