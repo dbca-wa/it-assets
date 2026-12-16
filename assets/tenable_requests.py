@@ -2,7 +2,7 @@ import logging
 import requests
 import json
 import time
-from datetime import timedelta, timezone, datetime
+from datetime import timedelta
 
 from django.utils.timezone import localtime as now
 from django.conf import settings
@@ -21,6 +21,7 @@ def get_tenable_key_string() -> str:
         raise Exception("TENABLE_ACCESS_KEY and TENABLE_SECRET_KEY must both be set.")
     return f"accessKey={access_key};secretKey={secret_key}"
 
+
 def get_tenable_cloud_security_secret() -> str:
     """
     Returns the secret required for cloud security api operations in tenable.
@@ -29,6 +30,7 @@ def get_tenable_cloud_security_secret() -> str:
     if not api_key:
         raise Exception("TENABLE_CLOUD_SECURITY_SECRET must be set")
     return api_key
+
 
 class TenableExporter:
     """
@@ -240,15 +242,13 @@ def tenable_export(exporter: TenableExporter) -> list:
 
     return exports
 
+
 def tenable_export_images() -> list[dict]:
     """
     Retrieves all ContainerImages as a list of dicts from the Tenable Cloud Security API.
     """
     url = "https://app.tenable.com/api/graph"
-    headers = {
-        "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
-        "Content-Type": "application/json"
-    }
+    headers = {"Authorization": f"Bearer {get_tenable_cloud_security_secret()}", "Content-Type": "application/json"}
 
     query = """query 
     {{ 
@@ -309,10 +309,7 @@ def tenable_export_image_vulns() -> list[dict]:
     Retrieves all ContainerImage vulns as a list of dicts from the Tenable Cloud Security API.
     """
     url = "https://app.tenable.com/api/graph"
-    headers = {
-        "Authorization": f"Bearer {get_tenable_cloud_security_secret()}",
-        "Content-Type": "application/json"
-    }
+    headers = {"Authorization": f"Bearer {get_tenable_cloud_security_secret()}", "Content-Type": "application/json"}
 
     query = """query 
     {{ 
@@ -378,16 +375,14 @@ def retrieve_graphql_nodes(url: str, headers: dict, query: str, first: int, node
         chunk += 1
         # Add in pagination data
         query_str = query.format(first=first, after=after)
-        # Retrieve nodes 
-        data = post_with_retry(url=url, headers=headers, payload={"query":query_str}).json()
-        nodes += data["data"][node_type].get("nodes",[])
+        # Retrieve nodes
+        data = post_with_retry(url=url, headers=headers, payload={"query": query_str}).json()
+        nodes += data["data"][node_type].get("nodes", [])
         page_info = data["data"][node_type]["pageInfo"]
         LOGGER.info(f"Downloaded chunk {chunk} - current export size {len(nodes)}")
         # Return nodes if no more pages, else get next page and repeat.
-        if page_info.get("hasNextPage",False):
+        if page_info.get("hasNextPage", False):
             after = f'"{page_info["endCursor"]}"'
         else:
-            LOGGER.info(
-                f"""Download complete: Chunks downloaded - {chunk}/{chunk} | {node_type} downloaded - {len(nodes)}"""
-            )            
+            LOGGER.info(f"""Download complete: Chunks downloaded - {chunk}/{chunk} | {node_type} downloaded - {len(nodes)}""")
             return nodes

@@ -1,14 +1,14 @@
 from datetime import datetime, timedelta
 from random import Random
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils.crypto import get_random_string
 from django.utils.html import escape
 from django.utils.timezone import localtime as now
 from mixer.backend.django import mixer
 
 from assets.enum_library import Severity, SeverityMT, State, AssetSource
-from assets.models import Asset, Vulnerability
+from assets.models import Asset, Vulnerability, Repository
 from itsystems.models import ITSystemRecord
 from organisation.models import DepartmentUser
 
@@ -258,7 +258,7 @@ class AssetModelTestCase(TestCase):
         self.assertEqual(self.asset1.name, "example.dbca.wa.gov.au")
         self.assertTrue(self.asset1.has_tag(tag="TST", category="Custodian"))
         self.assertTrue(self.asset1.has_tag(tag="Web App", category="Devices"))
-        self.assertEqual(self.asset1.last_synced.date(),now().date())
+        self.assertEqual(self.asset1.last_synced.date(), now().date())
         self.assertEqual(len(self.asset1.tags.all()), 2)
         self.asset1.save()
         # Validates web app device tag auto-add
@@ -360,7 +360,7 @@ class AssetModelTestCase(TestCase):
             "sources": [{"first_seen": "2026-04-29T04:41:22.032Z", "last_seen": "2026-09-30T03:10:24.967Z", "name": "NESSUS_SCAN"}],
         }
         self.asset1.update_from_raw_data(tenable_data=empty_data)
-        self.assertEqual(self.asset1.last_synced.date(),now().date())
+        self.assertEqual(self.asset1.last_synced.date(), now().date())
         self.assertEqual(self.asset1.display_tags, "")
         self.assertEqual(self.asset1.asset_type, "")
         self.assertEqual(self.asset1.custodian, "")
@@ -378,7 +378,7 @@ class AssetModelTestCase(TestCase):
             "types": [],
         }
         self.asset1.update_from_raw_data(tenable_data=empty_array_data)
-        self.assertEqual(self.asset1.last_synced.date(),now().date())
+        self.assertEqual(self.asset1.last_synced.date(), now().date())
         self.assertEqual(self.asset1.display_tags, "")
         self.assertEqual(self.asset1.asset_type, "")
         self.assertEqual(self.asset1.custodian, "")
@@ -386,6 +386,119 @@ class AssetModelTestCase(TestCase):
         self.assertIsNone(self.asset1.os)
         self.assertEqual(self.asset1.operating_systems, "")
         self.assertIsNone(self.asset1.name)
+
+    @override_settings(ORGANISATION_REPOSITORY_PREFIXES=["https://github.com/abc/", "https://github.com/123/"])
+    def test_update_from_raw_data_image(self):
+        # Init relevant data for testing
+        repo_name = get_random_string(20)
+        digest = get_random_string(20)
+        creation_time = now() - timedelta(days=20)
+        sync_time = now() - timedelta(hours=5)
+        last_scan_time = now() - timedelta(days=2)
+        repo_owner = "abc"
+        repo_high_priority = f"https://github.com/{repo_owner}/{repo_name}"
+        repo_low_priority = f"https://github.com/123{get_random_string(3)}/{get_random_string(20)}"
+        data = {
+            "Clusters": [{"Name": get_random_string(20)}],
+            "CreationTime": datetime_to_iso_utc(creation_time),
+            "Digest": f"sha256:{digest}",
+            "Id": f"ab/ghcr.io/{repo_owner}/{repo_name}/sha256:{digest}",
+            "ImageLabels": [
+                {"Key": "com.azure.dev.image.build.repository.uri", "Value": repo_low_priority},
+                {"Key": "org.opencontainers.image.source", "Value": repo_high_priority},
+            ],
+            "Labels": ["OS End-of-Life", "OS Unpatched"],
+            "Name": f"ghcr.io/{repo_owner}/{repo_name}:12-5.6",
+            "OperatingSystem": "Debian 11.11",
+            "OperatingSystemType": "Linux",
+            "Repository": None,
+            "RepositoryUri": f"ghcr.io/{repo_owner}/{repo_name}",
+            "SyncTime": datetime_to_iso_utc(sync_time),
+            "Tags": [],
+            "Type": "ContainerImage",
+            "Used": True,
+            "VirtualMachines": [{"Name": get_random_string(20)}],
+            "VulnerabilityScanTime": datetime_to_iso_utc(last_scan_time),
+        }
+        self.asset1.tags.clear()
+
+        # Run the update
+        self.asset1.update_from_raw_data(data)
+
+        # Validate that all fields are accurately populated for images
+        self.assertEqual(self.asset1.source, AssetSource.CLOUD_SECURITY)
+        self.assertTrue(self.asset1.has_tag(category="Devices", tag="Container Image"))
+        self.assertTrue(self.asset1.has_tag(category="SEoL", tag="Image SEoL"))
+        self.assertTrue(self.asset1.has_tag(category="SEoL", tag="Linux SEoL"))
+        self.assertTrue(self.asset1.has_tag(category="Image Label", tag="OS End-of-Life"))
+        self.assertTrue(self.asset1.has_tag(category="Image Label", tag="OS Unpatched"))
+        self.assertTrue(self.asset1.has_tag(tag="Linux", category="OS"))
+        self.assertEqual(self.asset1.os, "Debian")
+        self.assertEqual(self.asset1.os_version, "11.11")
+        self.assertEqual(self.asset1.name, f"ghcr.io/{repo_owner}/{repo_name}:12-5.6")
+        self.assertEqual(self.asset1.repository.url, repo_high_priority)
+        self.assertEqual(datetime_to_iso_utc(self.asset1.first_seen), datetime_to_iso_utc(creation_time + timedelta(hours=8)))
+        self.assertEqual(datetime_to_iso_utc(self.asset1.last_seen), datetime_to_iso_utc(sync_time + timedelta(hours=8)))
+
+    @override_settings(ORGANISATION_REPOSITORY_PREFIXES=["https://github.com/abc/", "https://github.com/123/"])
+    def test_assign_repository_from_tenable_data(self):
+        """
+        Validates that __assign_repository_from_tenable_data accurately creates and/ or assigns repos.
+        """
+        # Init relevant data for testing
+        repo_high_priority = f"https://github.com/abc/{get_random_string(20)}"
+        repo_low_priority = f"https://github.com/123{get_random_string(3)}/{get_random_string(20)}"
+
+        # Initializes asset as container image and saves image labels
+        data = {
+            "ImageLabels": [
+                {"Key": "com.azure.dev.image.build.repository.uri", "Value": repo_low_priority},
+                {"Key": "org.opencontainers.image.source", "Value": repo_high_priority},
+            ]
+        }
+        self.asset1.tenable_data = data
+        self.asset1.source = AssetSource.CLOUD_SECURITY
+        self.asset1.tags.clear()
+        self.asset1.add_tag(tag="Image Container", category="Devices")
+
+        # Assigns repository
+        self.asset1._Asset__assign_repository_from_tenable_data()
+        self.asset1.save()
+
+        # Tests that repository was successfully created and assigned
+        repos = Repository.objects.all()
+        self.assertEqual(repos.count(), 1)
+        self.assertTrue(repos.filter(url=repo_high_priority).exists())
+        self.assertNotEqual(self.asset1.repository, None)
+        self.assertEqual(self.asset1.repository.url, repo_high_priority)
+
+        # Sets asset 1's repository to have it's IT System, then sets asset 2 to use it's repo
+        self.asset1.repository.it_system = self.asset1.systems.first()
+        self.asset1.repository.save()
+        data = {
+            "ImageLabels": [
+                {
+                    "Key": "source",  # tests skipping invalid sources
+                    "Value": repo_low_priority,
+                },
+                {
+                    "Key": "com.azure.dev.image.build.repository.uri",  # tests usage of lower priority sources
+                    "Value": repo_high_priority,  #
+                },
+            ]
+        }
+        self.asset2.tenable_data = data
+        self.asset2.source = AssetSource.CLOUD_SECURITY
+        self.asset2.tags.clear()
+        self.asset2.add_tag(tag="Image Container", category="Devices")
+        self.asset2._Asset__assign_repository_from_tenable_data()
+        self.asset2.save()
+
+        # Assert that no new repo was created, and that asset 2 changed to match asset1's system
+        repos = Repository.objects.all()
+        self.assertEqual(repos.count(), 1)
+        self.assertTrue(repos.filter(url=repo_high_priority).exists())
+        self.assertEqual(self.asset1.systems.first(), self.asset2.systems.first())
 
 
 class VulnerabilityModelTestCase(TestCase):
@@ -569,6 +682,107 @@ class VulnerabilityModelTestCase(TestCase):
         self.assertEqual(asset1.total_active_vulns, 0)
         self.assertEqual(asset1.total_vulns, 3)
 
+    def test_update_from_raw_data_image(self):
+        """Tests updating the raw data using cloud security findings"""
+        # generate asset for testing
+        gen = RandomAssetGenerator()
+        (asset1,) = gen.generate(1)
+        asset1.source = AssetSource.CLOUD_SECURITY
+        asset1.add_tag(tag="Container Image", category="Devices")
+        asset1.save()
+
+        # Set vuln fields and data
+        finding_id = "finding_id_1"
+        context = "This is a string that describes the context of the whole vulnerability"
+        description = "This is a string that describes the exact vulnerability"
+        label_EOL = "OS End-of-Life"
+        label_unpatched = "OS Unpatched"
+        policy_id = "policy_id_1"
+        policy_name = "This is the policy name"
+        policy_description = "This is the description of the policy that detects findings within images"
+        policy_category = "This is the policy category"
+        remediation_steps = "These are the steps the user should take to solve the issue"
+        severity = "Medium"
+        status = "Open"
+        substatus = "Reopened"
+        creation_time = datetime_to_iso_utc(now() - timedelta(days=30))
+        vuln_scan_time = datetime_to_iso_utc(now() - timedelta(days=6))
+        status_update_time = datetime_to_iso_utc((now() - timedelta(days=13)).date())
+        cves = [
+            "CVE-1900-12345",
+            "CVE-1900-56677",
+            "CVE-1900-50500",
+            "CVE-1900-03939",
+            "CVE-1900-93939",
+            "CVE-1900-45454",
+        ]
+
+        vuln = {
+            "Context": context,
+            "CreationTime": creation_time,
+            "Description": description,
+            "Id": finding_id,
+            "Labels": [
+                label_EOL,
+                label_unpatched,
+            ],
+            "Policy": {"Category": policy_category, "Description": policy_description, "Id": policy_id, "Name": policy_name},
+            "Remediation": {"Console": {"Steps": remediation_steps}},
+            "Severity": severity,
+            "Status": status,
+            "StatusUpdateTime": status_update_time,
+            "SubStatus": substatus,
+            "Vulnerabilities": cves,
+            "VulnerabilityScanTime": vuln_scan_time,
+        }
+
+        # update asset_1
+        asset1.update_from_raw_data(vuln_data=[vuln])
+
+        # Assert variables matchted to vuln_management fields as intended
+        self.assertEqual(asset1.vulns.count(), 1)
+        vuln1 = asset1.vulns.first()
+        self.assertEqual(vuln1.finding_id, f"{finding_id}_{asset1.tenable_id}")
+        self.assertEqual(vuln1.state, State.REOPENED)
+        self.assertEqual(vuln1.severity_modification_type, SeverityMT.NONE)
+        self.assertEqual(vuln1.severity, Severity.MEDIUM)
+        self.assertEqual(vuln1.output, description)
+        self.assertEqual(vuln1.cve, ", ".join(cves))
+        self.assertTrue(vuln1.has_patch)
+        self.assertEqual(datetime_to_iso_utc(vuln1.first_found - timedelta(hours=8)), creation_time)
+        self.assertEqual(vuln1.last_fixed, None)
+        self.assertEqual(datetime_to_iso_utc(vuln1.last_found - timedelta(hours=8)), vuln_scan_time)
+        self.assertEqual(datetime_to_iso_utc(vuln1.resurfaced_date - timedelta(hours=8)), status_update_time)
+        self.assertEqual(vuln1.plugin_id, policy_id)
+        self.assertEqual(vuln1.plugin_description, policy_description)
+        self.assertEqual(vuln1.plugin_family, policy_category)
+        self.assertEqual(vuln1.plugin_name, policy_name)
+        self.assertEqual(vuln1.solution, remediation_steps)
+        self.assertEqual(vuln1.plugin_output, policy_name)
+
+        # Test ignored status
+        vuln["Status"] = "Ignored"
+        vuln["SubStatus"] = None
+        asset1.update_from_raw_data(vuln_data=[vuln])
+        self.assertEqual(asset1.vulns.count(), 1)
+        vuln1 = asset1.vulns.first()
+        self.assertEqual(vuln1.finding_id, f"{finding_id}_{asset1.tenable_id}")
+        self.assertEqual(vuln1.severity_modification_type, SeverityMT.ACCEPTED)
+        self.assertEqual(vuln1.state, State.OPEN)
+        self.assertEqual(vuln1.last_fixed, None)
+        self.assertEqual(vuln1.resurfaced_date, None)
+
+        # Test closed status
+        vuln["Status"] = "Closed"
+        asset1.update_from_raw_data(vuln_data=[vuln])
+        self.assertEqual(asset1.vulns.count(), 1)
+        vuln1 = asset1.vulns.first()
+        self.assertEqual(vuln1.finding_id, f"{finding_id}_{asset1.tenable_id}")
+        self.assertEqual(vuln1.severity_modification_type, SeverityMT.NONE)
+        self.assertEqual(vuln1.state, State.FIXED)
+        self.assertEqual(datetime_to_iso_utc(vuln1.last_fixed - timedelta(hours=8)), status_update_time)
+        self.assertEqual(vuln1.resurfaced_date, None)
+
     def test_vuln_properties(self):
         """
         Validates that vuln property fields retrieve data accurately.
@@ -746,13 +960,18 @@ class RandomAssetGenerator:
             description=mixer.RANDOM("16", "24.04", "10.1.8", "0.0.1"),
             contacts=mixer.blend(DepartmentUser),
             systems=mixer.blend(ITSystemRecord),
+            repository=None,
             first_seen=now() - timedelta(days=rand.randint(0, 30), hours=rand.randint(-24, 0)),
             last_seen=now() - timedelta(days=rand.randint(0, 30), hours=rand.randint(-24, 0)),
             total_vulns=0,
             total_active_vulns=0,
             total_critical_vulns=0,
-            source=AssetSource.VULN_MANAGEMENT,
+            source=AssetSource.UNKNOWN,
         )
 
     def generate(self, generations: int = 1) -> tuple[Asset]:
         return tuple([self.__create(self.rand) for i in range(generations)])
+
+
+def datetime_to_iso_utc(d: datetime) -> str:
+    return d.strftime("%Y-%m-%dT%H:%M:%SZ")

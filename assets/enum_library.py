@@ -7,13 +7,8 @@ class Severity:
     HIGH = 3
     CRITICAL = 4
 
-    LOOKUP = {
-        "INFO":INFO,
-        "LOW": LOW,
-        "MEDIUM":MEDIUM,
-        "HIGH": HIGH,
-        "CRITICAL": CRITICAL
-    }
+    LOOKUP = {"INFO": INFO, "LOW": LOW, "MEDIUM": MEDIUM, "HIGH": HIGH, "CRITICAL": CRITICAL}
+
 
 class SeverityMT:
     """Enum class for the Vulnerability field 'severity_modification_type'"""
@@ -22,11 +17,7 @@ class SeverityMT:
     RECASTED = "R"
     ACCEPTED = "A"
 
-    LOOKUP = {
-        "NONE": NONE,
-        "RECASTED": RECASTED,
-        "ACCEPTED": ACCEPTED
-    }
+    LOOKUP = {"NONE": NONE, "RECASTED": RECASTED, "ACCEPTED": ACCEPTED}
 
 
 class State:
@@ -36,11 +27,8 @@ class State:
     REOPENED = "R"
     FIXED = "F"
 
-    LOOKUP = {
-        "OPEN": OPEN,
-        "REOPENED": REOPENED,
-        "FIXED": FIXED
-    }
+    LOOKUP = {"OPEN": OPEN, "REOPENED": REOPENED, "FIXED": FIXED}
+
 
 class AssetSource:
     VULN_MANAGEMENT = 0

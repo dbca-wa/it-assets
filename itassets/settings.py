@@ -345,7 +345,10 @@ TENABLE_CLOUD_SECURITY_SECRET = env("TENABLE_CLOUD_SECURITY_SECRET", None)
 # Tenable export settings
 TENABLE_EXPORT_CHECK_DELAY = env("TENABLE_EXPORT_CHECK_DELAY", 10)
 TENABLE_EXPORT_STATUS_CHECK_LIMIT = env("TENABLE_EXPORT_STATUS_CHECK_LIMIT", 40)
-TENABLE_EXPORT_DEVICE_TAG_BLACKLIST = env("TENABLE_EXPORT_DEVICES_TO_EXPORT", "User Device,New Device,Edge Firewall,Security Test").split(",") # comma-separated list of device tags to exclude during sync
+TENABLE_EXPORT_DEVICE_TAG_BLACKLIST = env(
+    "TENABLE_EXPORT_DEVICES_TO_EXPORT", 
+    "User Device,New Device,Edge Firewall,Security Test"
+    ).split(",") # comma-separated list of device tags to exclude during sync
 
 # Vulnerability settings
 VULN_LAST_SEEN_LIMIT = env("VULN_LAST_SEEN_LIMIT", 30)
@@ -356,3 +359,13 @@ GITHUB_TOKEN = env("GITHUB_TOKEN", None)
 
 # Service account prefixes
 SERVICE_ACCOUNT_PREFIXES = tuple(env("SERVICE_ACCOUNT_PREFIXES", "osvc_,ops_").split(","))  # Comma-separated tuple of prefixes associated with service accounts
+
+# Container Image settings
+CODE_REPOSITORY_IMAGE_LABELS = env(
+    "CODE_REPOSITORY_IMAGE_LABELS",
+    "org.opencontainers.image.source,com.azure.dev.image.build.repository.uri"
+    ).split(",") # Comma-separated list of image labels to source repositories from, sorted by priority.
+ORGANISATION_REPOSITORY_PREFIXES = env(
+    "ORGANISATION_REPOSITORY_PREFIXES",
+    ""
+    ).split(",") # Comma-separated list of owners that enable dynamically generating repository records from image labels

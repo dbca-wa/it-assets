@@ -102,17 +102,20 @@ class Asset(ActiveMixin):
             models.Index(fields=["name"], name="name_index"),
             models.Index(fields=["last_seen"], name="last_seen_index"),
         ]
+
     # Choices for asset source
     SOURCE_CHOICES = {
         AssetSource.VULN_MANAGEMENT: "Tenable Vuln Management",
         AssetSource.CLOUD_SECURITY: "Tenable Cloud Security",
         AssetSource.ADMIN: "IT Assets Admin",
-        AssetSource.UNKNOWN: "Unknown"
+        AssetSource.UNKNOWN: "Unknown",
     }
 
     tenable_id = models.CharField(max_length=255, unique=True, verbose_name="tenable_id", editable=False)
     name = models.CharField(max_length=255, unique=False, null=True, blank=True, verbose_name="Name")
-    source = models.PositiveSmallIntegerField(choices=SOURCE_CHOICES, verbose_name="Asset Source",help_text="Data source of this asset", default=AssetSource.UNKNOWN)
+    source = models.PositiveSmallIntegerField(
+        choices=SOURCE_CHOICES, verbose_name="Asset Source", help_text="Data source of this asset", default=AssetSource.UNKNOWN
+    )
     aliases = models.JSONField(verbose_name="Alternate names", default=list, null=True, blank=True, editable=False)
     description = models.TextField(null=True, blank=True, verbose_name="Description")
     notes = models.TextField(null=True, blank=True, verbose_name="Notes")
@@ -130,12 +133,16 @@ class Asset(ActiveMixin):
         related_name="related_assets",
         help_text="IT Systems associated with this asset",
     )
-    os = models.CharField(
-        max_length=255,
-        verbose_name="Primary OS",
+    repository = models.ForeignKey(
+        "Repository",
         null=True,
-        blank=True
-        )
+        blank=True,
+        on_delete=models.SET_NULL,
+        verbose_name="Associated code repository",
+        related_name="related_repository",
+        help_text="Code repository associated with this asset",
+    )
+    os = models.CharField(max_length=255, verbose_name="Primary OS", null=True, blank=True)
     os_version = models.CharField(
         max_length=255,
         verbose_name="Primary OS Version",
@@ -164,10 +171,7 @@ class Asset(ActiveMixin):
         blank=True,
     )
     last_synced = models.DateTimeField(
-        verbose_name="Last Synced",
-        help_text="Last time this asset was synchronised to Tenable",
-        null=True,
-        blank=True
+        verbose_name="Last Synced", help_text="Last time this asset was synchronised to Tenable", null=True, blank=True
     )
     last_modified = models.DateTimeField(auto_now=True, verbose_name="Last Modified")
     tenable_data = models.JSONField(
@@ -250,8 +254,9 @@ class Asset(ActiveMixin):
         """Returns a string representation of each tag"""
         return ", ".join([f"{t.category.name}: {t.name}" for t in self.tags.all()]) if self.tags.all().exists() else ""
 
-    def is_container_image(self)->bool:
-        return self.source == AssetSource.CLOUD_SECURITY
+    def is_container_image(self) -> bool:
+        """Returns a True if the asset is a container image, else returns False"""
+        return self.source == AssetSource.CLOUD_SECURITY and self.has_tag(category="Devices", tag="Container Image")
 
     def save(self, *args, **kwargs):
         """
@@ -284,14 +289,15 @@ class Asset(ActiveMixin):
 
             # Set asset source
             if self.source is AssetSource.UNKNOWN:
-                if len(t)>0:
-                    if t.get("Type","") == "ContainerImage":
+                if len(t) > 0:
+                    if t.get("Type", "") == "ContainerImage":
                         # Container images are exclusively source from cloud security
                         self.source = AssetSource.CLOUD_SECURITY
                     else:
                         self.source = AssetSource.VULN_MANAGEMENT
 
-            if self.is_container_image():
+            # Container Image
+            if self.source == AssetSource.CLOUD_SECURITY:
                 # Meta-data Update
                 self.first_seen = convert_iso(t["CreationTime"])
                 self.last_seen = convert_iso(t["SyncTime"])
@@ -300,21 +306,26 @@ class Asset(ActiveMixin):
                 self.aliases = [self.name]
                 # Set OS & OS Version, and OS list
                 if t["OperatingSystem"]:
-                        self.os, self.os_version = (
-                            self.__split_tenable_os_and_version(t["OperatingSystem"])
-                        )
-                        self.os_list = [t["OperatingSystem"]]
+                    self.os, self.os_version = self.__split_tenable_os_and_version(t["OperatingSystem"])
+                    self.os_list = [t["OperatingSystem"]]
                 # Replace tags
                 self.tags.clear()
                 # Add new tags
                 self.add_tag(tag="Container Image", category="Devices")
                 if t["OperatingSystemType"]:
                     self.add_tag(tag=t["OperatingSystemType"], category="OS")
-                for label in t.get("Labels",[]):
-                    self.add_tag(tag=label,category="Image Label")
+                for label in t.get("Labels", []):
+                    self.add_tag(tag=label, category="Image Label")
                 if self.has_tag(tag="OS End-of-Life", category="Image Label"):
                     self.add_tag(tag="Image SEoL", category="SEoL")
-                    self.add_tag(tag=f"{t["OperatingSystemType"]} SEoL", category="SEoL")
+                    self.add_tag(tag=f"{t['OperatingSystemType']} SEoL", category="SEoL")
+                if self.repository is None:
+                    # get or creates a repository, links it to this record and adds the system to itself if possible
+                    self.__assign_repository_from_tenable_data()
+                else:
+                    # Appends the repository's linked IT System to it's own systems list
+                    self.__sync_systems_from_repository()
+            # Standard asset or web app
             else:
                 # Meta-data update
                 if t.get("timestamps"):
@@ -345,7 +356,9 @@ class Asset(ActiveMixin):
 
                 # Set OS & OS Version, and OS list
                 self.os, self.os_version = (
-                    self.__split_tenable_os_and_version(t["operating_systems"][0]) if len(t.get("operating_systems", [])) > 0 else (None, None)
+                    self.__split_tenable_os_and_version(t["operating_systems"][0])
+                    if len(t.get("operating_systems", [])) > 0
+                    else (None, None)
                 )
                 self.os_list = [os for os in t.get("operating_systems", []) if os]  # filters out empty values
 
@@ -374,10 +387,8 @@ class Asset(ActiveMixin):
         You can optionally set refresh_stats to True in order to have total_vulns, total_active_vulns, and total_critical_vulns updated to match any changes.
         """
 
-        finding_id = f"{vuln["Id"]}_{self.tenable_id}" if self.is_container_image() else vuln["finding_id"]
-        new_vuln, created = Vulnerability.objects.get_or_create(
-            finding_id=finding_id, defaults={"asset": self, "raw_vuln_data": vuln}
-        )
+        finding_id = f"{vuln['Id']}_{self.tenable_id}" if self.is_container_image() else vuln["finding_id"]
+        new_vuln, created = Vulnerability.objects.get_or_create(finding_id=finding_id, defaults={"asset": self, "raw_vuln_data": vuln})
         if created:
             new_vuln.update_from_raw_vuln_data()
         else:
@@ -474,6 +485,35 @@ class Asset(ActiveMixin):
         """
         return self.tags.filter(name=tag, category__name=category).exists()
 
+    def __assign_repository_from_tenable_data(self):
+        """
+        Gets or creates a repository from internal tenable data.
+        Separated into it's own method for testing ease.
+        """
+        if self.tenable_data.get("ImageLabels"):
+            # Retrieve all image labels that match the required label key names
+            labels = {x["Key"]: x["Value"] for x in self.tenable_data["ImageLabels"] if x["Key"] in settings.CODE_REPOSITORY_IMAGE_LABELS}
+            # If any matching labels were found, use the repository model to get_or_create the highest priority repo url
+            if len(labels) > 0:
+                for repo_label in settings.CODE_REPOSITORY_IMAGE_LABELS:
+                    repo_url = labels.get(repo_label)
+                    if repo_url:
+                        # Only automatically created a repo record if it's an org repo
+                        if any(repo_url.startswith(prefix) for prefix in settings.ORGANISATION_REPOSITORY_PREFIXES):
+                            self.repository, _ = Repository.objects.get_or_create(url=repo_url)
+                        else:
+                            code_repos = Repository.objects.filter(url=repo_url)
+                            self.repository = code_repos.first() if code_repos.exists() else None
+
+                        self.__sync_systems_from_repository()
+                        # Exit loop early to preserve label priority
+                        break
+
+    def __sync_systems_from_repository(self):
+        """utility method to append any it system from a linked repo"""
+        if self.repository and self.repository.it_system:
+            self.systems.add(self.repository.it_system)
+
     def __split_tenable_os_and_version(self, os_string: str) -> tuple[str | None, str | None]:
         """
         Converts a tenable OS string into an OS & version number.
@@ -482,7 +522,7 @@ class Asset(ActiveMixin):
         os, version = (None, None)
         if os_string:
             version_regex = r"\d+\.\d+(?:\.\d+)?"  # Looks for Major.Minor or Major.Minor.Patch
-            if "Debian" in os_string:
+            if "Debian GNU/Linux" in os_string:
                 version_regex = r"\d{1,2}"  # Looks only for Major
             match = re.search(version_regex, os_string)
             if match:
@@ -563,7 +603,7 @@ class Vulnerability(models.Model):
     indexed = models.DateTimeField(null=True, blank=True, verbose_name="Indexed")
     state = models.CharField(max_length=1, choices=STATE_CHOICES, verbose_name="State", null=True, blank=True)
     source = models.CharField(max_length=255, null=True, blank=True, verbose_name="Source")
-    finding_id = models.CharField(max_length=255, unique=True, verbose_name="Finding Id")
+    finding_id = models.CharField(max_length=255, unique=True, verbose_name="Finding Id", help_text="The tenable ID for this finding")
     resurfaced_date = models.DateField(null=True, blank=True, verbose_name="Resurfaced Date")
     time_taken_to_fix = models.IntegerField(null=True, blank=True, verbose_name="Time taken to fix (seconds)")
     software_vulns = models.JSONField(verbose_name="Software Vulns", default=list)
@@ -576,36 +616,13 @@ class Vulnerability(models.Model):
         """
         if raw_vuln_data is not None:
             self.raw_vuln_data = raw_vuln_data
-        
+
         if self.raw_vuln_data:
-            # Base Case - Standard vuln
-            if not self.asset.is_container_image():
-                    data = self.raw_vuln_data
-                    self.output = data.get("output")
-                    self.plugin = data.get("plugin", {})
-                    self.port = data.get("port", {})
-                    self.recast_reason = data.get("recast_reason")
-                    self.recast_rule_uuid = data.get("recast_rule_uuid")
-                    self.scan = data.get("scan", {})
-                    self.severity = data.get("severity_id")
-                    self.severity_default = data.get("severity_default_id")
-                    self.severity_modification_type = (
-                        data["severity_modification_type"][0].upper() if data.get("severity_modification_type") else None
-                    )
-                    self.first_found = convert_iso(data.get("first_found"))
-                    self.last_fixed = convert_iso(data.get("last_fixed"))
-                    self.last_found = convert_iso(data.get("last_found"))
-                    self.indexed = data.get("indexed")
-                    self.state = data["state"][0].upper() if data.get("state") else None
-                    self.source = data.get("source")
-                    self.resurfaced_date = convert_iso(data.get("resurfaced_date"))
-                    self.time_taken_to_fix = data.get("time_taken_to_fix")
-                    self.software_vulns = data.get("software_vulns", [])
-            # Container Image vulns - Adapted to match the base case
-            elif self.asset.is_container_image():
+            # variant - Adapted to match the default vuln_management data strucuture
+            if self.asset.is_container_image():
                 data = self.raw_vuln_data
                 # Severity, SeverityMT, and State
-                self.severity = Severity.LOOKUP.get(data["Severity"].upper(),Severity.INFO)
+                self.severity = Severity.LOOKUP.get(data["Severity"].upper(), Severity.INFO)
                 self.severity_default = self.severity
                 self.severity_modification_type = SeverityMT.NONE if data["Status"] != "Ignored" else SeverityMT.ACCEPTED
                 if data["Status"] == "Closed":
@@ -614,15 +631,15 @@ class Vulnerability(models.Model):
                     self.state = State.REOPENED
                 else:
                     self.state = State.OPEN
-                # Output 
+                # Output
                 self.output = data["Description"]
                 # Faux plugin based on policy and remediation data
                 self.plugin = {
                     "id": data["Policy"]["Id"],
                     "name": data["Policy"]["Name"],
-                    "description":data["Policy"]["Description"],
-                    "synopsis":data["Policy"]["Name"],
-                    "solution":data["Remediation"]["Console"]["Steps"],
+                    "description": data["Policy"]["Description"],
+                    "synopsis": data["Policy"]["Name"],
+                    "solution": data["Remediation"]["Console"]["Steps"],
                     "family": data["Policy"]["Category"],
                     "cve": data["Vulnerabilities"],
                     "has_patch": True,
@@ -632,6 +649,29 @@ class Vulnerability(models.Model):
                 self.last_fixed = convert_iso(data["StatusUpdateTime"]) if self.state == State.FIXED else None
                 self.last_found = convert_iso(data["VulnerabilityScanTime"])
                 self.resurfaced_date = convert_iso(data["StatusUpdateTime"]) if self.state == State.REOPENED else None
+            # default - vuln finding from vuln_management
+            else:
+                data = self.raw_vuln_data
+                self.output = data.get("output")
+                self.plugin = data.get("plugin", {})
+                self.port = data.get("port", {})
+                self.recast_reason = data.get("recast_reason")
+                self.recast_rule_uuid = data.get("recast_rule_uuid")
+                self.scan = data.get("scan", {})
+                self.severity = data.get("severity_id")
+                self.severity_default = data.get("severity_default_id")
+                self.severity_modification_type = (
+                    data["severity_modification_type"][0].upper() if data.get("severity_modification_type") else None
+                )
+                self.first_found = convert_iso(data.get("first_found"))
+                self.last_fixed = convert_iso(data.get("last_fixed"))
+                self.last_found = convert_iso(data.get("last_found"))
+                self.indexed = data.get("indexed")
+                self.state = data["state"][0].upper() if data.get("state") else None
+                self.source = data.get("source")
+                self.resurfaced_date = convert_iso(data.get("resurfaced_date"))
+                self.time_taken_to_fix = data.get("time_taken_to_fix")
+                self.software_vulns = data.get("software_vulns", [])
             self.save()
 
     @property

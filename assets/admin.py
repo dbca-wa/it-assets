@@ -393,7 +393,6 @@ class VulnerabilityAdmin(admin.ModelAdmin):
         if obj and obj.raw_vuln_data:
             return pprint_json(data=obj.raw_vuln_data)
 
-
     plugin_pprint.short_description = "Plugin"
     port_pprint.short_description = "Port"
     scan_pprint.short_description = "Scan"
@@ -752,7 +751,6 @@ class AssetAdmin(admin.ModelAdmin):
                 case _:
                     return queryset
 
-
     class LastSyncedFilter(admin.SimpleListFilter):
         """
         A custom filter that allows users to filters by last_synced
@@ -778,7 +776,7 @@ class AssetAdmin(admin.ModelAdmin):
                     days = int(self.value()[3:])
                     return queryset.filter(last_synced__lt=(now() - timedelta(days=days)))
                 elif self.value() == "LTE_1":
-                    return queryset.filter(last_synced__date__range=(now() - timedelta(days=1), now()))
+                    return queryset.filter(last_synced__gte=(now() - timedelta(days=1)))
                 else:
                     return queryset
             else:
@@ -811,7 +809,14 @@ class AssetAdmin(admin.ModelAdmin):
         return qs
 
     # Base filters - Dynamic tag filters are appended to this
-    list_filter_base = (ITSystemRegisterFilter, StatusFilter,LastSyncedFilter, HasVulnsFilter, LastSeenFilter,  ("os", DropdownFilterAllValues))
+    list_filter_base = (
+        ITSystemRegisterFilter,
+        StatusFilter,
+        LastSyncedFilter,
+        HasVulnsFilter,
+        LastSeenFilter,
+        ("os", DropdownFilterAllValues),
+    )
 
     # =================================
     #       Export actions & Config
@@ -941,11 +946,7 @@ class AssetAdmin(admin.ModelAdmin):
     search_fields = ("name", "description", "notes", "contacts__email", "systems__system_id", "systems__name", "tags__name", "os_list")
     search_help_text = "Search by name, description, notes, OS, contact, IT System, or tag"
 
-    autocomplete_fields = (
-        "contacts",
-        "systems",
-        "tags",
-    )
+    autocomplete_fields = ("contacts", "systems", "tags", "repository")
 
     readonly_fields = (
         "name",
@@ -964,6 +965,7 @@ class AssetAdmin(admin.ModelAdmin):
         "status",
         "associated_projects",
         "last_synced",
+        "source",
     )
 
     fieldsets = (
@@ -973,6 +975,7 @@ class AssetAdmin(admin.ModelAdmin):
                 "fields": (
                     "name",
                     "asset_type",
+                    "source",
                     "status",
                     "active_vulns",
                     "active_critical_vulns",
@@ -991,6 +994,7 @@ class AssetAdmin(admin.ModelAdmin):
                     "contacts",
                     "systems",
                     "associated_projects",
+                    "repository",
                     "tags",
                 ),
             },
@@ -1068,6 +1072,7 @@ def export_vulns_action(queryset, critical_only: bool = False, simple: bool = Fa
 @admin.register(Repository)
 class RepositoryAdmin(admin.ModelAdmin):
     list_display = ("url", "it_system", "advisory_counts", "system_owner", "technology_custodian", "modified")
+    search_fields = ("url",)
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
