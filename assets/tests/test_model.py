@@ -705,6 +705,120 @@ class VulnerabilityModelTestCase(TestCase):
         self.assertEqual(asset1.total_active_vulns, 0)
         self.assertEqual(asset1.total_vulns, 3)
 
+    def test_update_from_raw_data_image(self):
+        """Tests updating the raw data using cloud security findings"""
+        # generate assets for testing
+        gen = RandomAssetGenerator()
+        asset1, asset2 = gen.generate(2)
+        asset1.source = AssetSource.CLOUD_SECURITY
+        asset2.source = AssetSource.CLOUD_SECURITY
+        asset1.add_tag(tag="Container Image", category="Devices")
+        asset2.add_tag(tag="Container Image", category="Devices")
+        asset1.save()
+        asset2.save()
+
+        # Set vuln fields and data
+        finding_id = "finding_id_1"
+        context = "This is a string that describes the context of the whole vulnerability"
+        description = "This is a string that describes the exact vulnerability"
+        label_EOL = "OS End-of-Life"
+        label_unpatched = "OS Unpatched"
+        policy_id = "policy_id_1"
+        policy_name = "This is the policy name"
+        policy_description = "This is the description of the policy that detects findings within images"
+        policy_category = "This is the policy category"
+        remediation_steps = "These are the steps the user should take to solve the issue"
+        severity = "Medium"
+        status = "Open"
+        substatus = "Reopened"
+        creation_time = datetime_to_iso_utc(now() - timedelta(days=30))
+        vuln_scan_time = datetime_to_iso_utc(now() - timedelta(days=6))
+        status_update_time = datetime_to_iso_utc((now() - timedelta(days=13)).date())
+        cves = [
+            "CVE-1900-12345",
+            "CVE-1900-56677",
+            "CVE-1900-50500",
+            "CVE-1900-03939",
+            "CVE-1900-93939",
+            "CVE-1900-45454",
+        ]
+
+        vuln = {
+            "Context": context,
+            "CreationTime": creation_time,
+            "Description": description,
+            "Id": finding_id,
+            "Labels": [
+                label_EOL,
+                label_unpatched,
+            ],
+            "Policy": {
+                "Category": policy_category,
+                "Description": policy_description,
+                "Id": policy_id,
+                "Name": policy_name
+            },
+            "Remediation": {
+                "Console": {
+                    "Steps": remediation_steps
+                }
+            },
+            "Severity": severity,
+            "Status": status,
+            "StatusUpdateTime": status_update_time,
+            "SubStatus": substatus,
+            "Vulnerabilities": cves,
+            "VulnerabilityScanTime": vuln_scan_time
+        }
+
+        # update asset_1
+        asset1.update_from_raw_data(vuln_data = [vuln])
+
+        # Assert variables matchted to vuln_management fields as intended
+        self.assertEqual(asset1.vulns.count(),1)
+        vuln1 = asset1.vulns.first()
+        self.assertEqual(vuln1.finding_id, f"{finding_id}_{asset1.tenable_id}")
+        self.assertEqual(vuln1.state, State.REOPENED)
+        self.assertEqual(vuln1.severity_modification_type, SeverityMT.NONE)
+        self.assertEqual(vuln1.severity, Severity.MEDIUM)
+        self.assertEqual(vuln1.output, description)
+        self.assertEqual(vuln1.cve, ", ".join(cves))
+        self.assertTrue(vuln1.has_patch)
+        self.assertEqual(datetime_to_iso_utc(vuln1.first_found - timedelta(hours=8)),creation_time)
+        self.assertEqual(vuln1.last_fixed,None)
+        self.assertEqual(datetime_to_iso_utc(vuln1.last_found - timedelta(hours=8)),vuln_scan_time)
+        self.assertEqual(datetime_to_iso_utc(vuln1.resurfaced_date - timedelta(hours=8)),status_update_time)
+        self.assertEqual(vuln1.plugin_id, policy_id)
+        self.assertEqual(vuln1.plugin_description, policy_description)
+        self.assertEqual(vuln1.plugin_family, policy_category)
+        self.assertEqual(vuln1.plugin_name, policy_name)
+        self.assertEqual(vuln1.solution, remediation_steps)
+        self.assertEqual(vuln1.plugin_output, policy_name)
+
+        vuln["Status"] = "Ignored"
+        vuln["SubStatus"] = None
+        asset1.update_from_raw_data(vuln_data = [vuln])
+        self.assertEqual(asset1.vulns.count(),1)
+        vuln1 = asset1.vulns.first()    
+        self.assertEqual(vuln1.finding_id, f"{finding_id}_{asset1.tenable_id}")
+        self.assertEqual(vuln1.severity_modification_type, SeverityMT.ACCEPTED)
+        self.assertEqual(vuln1.state, State.OPEN)
+        self.assertEqual(vuln1.last_fixed,None)
+        self.assertEqual(vuln1.resurfaced_date,None)
+        
+        vuln["Status"] = "Closed"
+        asset1.update_from_raw_data(vuln_data = [vuln])
+        self.assertEqual(asset1.vulns.count(),1)
+        vuln1 = asset1.vulns.first()    
+        self.assertEqual(vuln1.finding_id, f"{finding_id}_{asset1.tenable_id}")
+        self.assertEqual(vuln1.severity_modification_type, SeverityMT.NONE)
+        self.assertEqual(vuln1.state, State.FIXED)
+        self.assertEqual(datetime_to_iso_utc(vuln1.last_fixed - timedelta(hours=8)),status_update_time)
+        self.assertEqual(vuln1.resurfaced_date,None)
+
+
+
+
     def test_vuln_properties(self):
         """
         Validates that vuln property fields retrieve data accurately.
