@@ -839,7 +839,7 @@ class VulnerabilityModelTestCase(TestCase):
         self.assertEqual(vuln2.operating_systems, vuln2.asset.operating_systems)
 
         # Plugin related properties
-        self.assertIsNone(vuln2.cve)
+        self.assertEqual(vuln2.cve,"")
         self.assertIsNone(vuln2.patch_publication_date)
         self.assertIsNone(vuln2.vuln_age)
         self.assertIsNone(vuln2.age_in_days)

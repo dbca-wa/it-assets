@@ -679,8 +679,8 @@ class Vulnerability(models.Model):
         return self.asset.name
 
     @property
-    def cve(self) -> str | None:
-        return ", ".join(self.plugin["cve"]) if self.plugin.get("cve") else None
+    def cve(self) -> str:
+        return ", ".join(self.plugin.get("cve",[]))
 
     @property
     def cvss3_base_score(self) -> float | None:
