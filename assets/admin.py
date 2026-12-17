@@ -829,22 +829,22 @@ class AssetAdmin(admin.ModelAdmin):
     @admin.action(permissions=["vuln"], description="Export actionable Vulns - Technical")
     def asset_export_as_csv_technical(self, request, queryset):
         """Exports all assets with their vulnerabilities as a csv"""
-        return export_vulns_action(queryset=queryset, export_mode="A")
+        return export_vulns_action(queryset=queryset, export_assets=True)
 
     @admin.action(permissions=["vuln"], description="Export actionable critical Vulns - Technical")
     def asset_export_critical_as_csv_technical(self, request, queryset):
         """Exports all assets with their critical vulnerabilities as a csv"""
-        return export_vulns_action(queryset=queryset, critical_only=True, export_mode="A")
+        return export_vulns_action(queryset=queryset, critical_only=True, export_assets=True)
 
     @admin.action(permissions=["vuln"], description="Export actionable Vulns - Simple")
     def asset_export_as_csv_simple(self, request, queryset):
         """Exports all assets with their vulnerabilities as a csv, but simplified for tech custodians"""
-        return export_vulns_action(queryset=queryset, simple=True, export_mode="A")
+        return export_vulns_action(queryset=queryset, simple=True, export_assets=True)
 
     @admin.action(permissions=["vuln"], description="Export actionable critical Vulns - Simple")
     def asset_export_critical_as_csv_simple(self, request, queryset):
         """Exports all assets with their critical vulnerabilities as a csv, but simplified for tech custodians"""
-        return export_vulns_action(queryset=queryset, critical_only=True, simple=True, export_mode="A")
+        return export_vulns_action(queryset=queryset, critical_only=True, simple=True, export_assets=True)
 
     @admin.action(permissions=["delete"], description="Decommission selected assets")
     def decommission_asset(self, request, queryset):

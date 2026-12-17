@@ -1,5 +1,6 @@
 from assets.models import Asset, Vulnerability, Project
 from itsystems.models import ITSystemRecord
+from itassets.utils import smart_truncate
 
 from django.http import HttpResponse
 
@@ -228,7 +229,7 @@ def __write_vuln(writer, vuln, prefix_data=[], secondary_data=[], simple=False) 
                 vuln.exploited_by_malware,
                 vuln.exploited_by_nessus,
                 vuln.cvss3_base_score,
-                vuln.cve,
+                smart_truncate(content=vuln.cve,length=32700,suffix="..."),
                 vuln.workaround,
             ]
         )
