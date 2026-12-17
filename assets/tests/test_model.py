@@ -30,15 +30,15 @@ class AssetModelTestCase(TestCase):
         self.asset1.add_tag("test_tag_2", "test_category_2")
         self.asset1.save()
         self.assertEqual(len(self.asset1.tags.all()), 2)
-        self.assertIn("test_tag_1", self.asset1.display_tags)
-        self.assertIn("test_tag_2", self.asset1.display_tags)
+        self.assertIn("test_tag_1", self.asset1.get_display_tags())
+        self.assertIn("test_tag_2", self.asset1.get_display_tags())
 
         # Add tag with new value but existing category
         self.asset2.add_tag("new_tag_test", "test_category")
         self.asset2.save()
         self.assertEqual(len(self.asset2.tags.all()), 1)
-        self.assertIn("new_tag_test", self.asset2.display_tags)
-        self.assertIn("test_category", self.asset2.display_tags)
+        self.assertIn("new_tag_test", self.asset2.get_display_tags())
+        self.assertIn("test_category", self.asset2.get_display_tags())
 
         # Add tag with existing value but new category
         self.asset3.add_tag("test_tag_1", "diff_category")
@@ -46,21 +46,21 @@ class AssetModelTestCase(TestCase):
         self.asset1.save()
         self.asset3.save()
         self.assertEqual(len(self.asset3.tags.all()), 1)
-        self.assertIn("test_tag_1", self.asset3.display_tags)
-        self.assertIn("diff_category", self.asset3.display_tags)
+        self.assertIn("test_tag_1", self.asset3.get_display_tags())
+        self.assertIn("diff_category", self.asset3.get_display_tags())
         self.assertEqual(len(self.asset1.tags.all()), 3)
-        self.assertIn("test_tag_1", self.asset1.display_tags)
-        self.assertIn("diff_category", self.asset1.display_tags)
+        self.assertIn("test_tag_1", self.asset1.get_display_tags())
+        self.assertIn("diff_category", self.asset1.get_display_tags())
 
         # Add duplicate
         self.asset1.add_tag("test_tag_1", "test_category")
         self.asset1.save()
         self.assertEqual(len(self.asset1.tags.all()), 3)
-        self.assertIn("test_tag_1", self.asset1.display_tags)
-        self.assertIn("test_category", self.asset1.display_tags)
-        self.assertIn("test_tag_2", self.asset1.display_tags)
-        self.assertIn("test_category_2", self.asset1.display_tags)
-        self.assertIn("diff_category", self.asset1.display_tags)
+        self.assertIn("test_tag_1", self.asset1.get_display_tags())
+        self.assertIn("test_category", self.asset1.get_display_tags())
+        self.assertIn("test_tag_2", self.asset1.get_display_tags())
+        self.assertIn("test_category_2", self.asset1.get_display_tags())
+        self.assertIn("diff_category", self.asset1.get_display_tags())
 
     def test_remove_tag(self):
         """
@@ -361,7 +361,7 @@ class AssetModelTestCase(TestCase):
         }
         self.asset1.update_from_raw_data(tenable_data=empty_data)
         self.assertEqual(self.asset1.last_synced.date(), now().date())
-        self.assertEqual(self.asset1.display_tags, "")
+        self.assertEqual(self.asset1.get_display_tags(), "")
         self.assertEqual(self.asset1.asset_type, "")
         self.assertEqual(self.asset1.custodian, "")
         self.assertIsNone(self.asset1.os_version)
@@ -379,7 +379,7 @@ class AssetModelTestCase(TestCase):
         }
         self.asset1.update_from_raw_data(tenable_data=empty_array_data)
         self.assertEqual(self.asset1.last_synced.date(), now().date())
-        self.assertEqual(self.asset1.display_tags, "")
+        self.assertEqual(self.asset1.get_display_tags(), "")
         self.assertEqual(self.asset1.asset_type, "")
         self.assertEqual(self.asset1.custodian, "")
         self.assertIsNone(self.asset1.os_version)
@@ -478,7 +478,7 @@ class AssetModelTestCase(TestCase):
         data = {
             "ImageLabels": [
                 {
-                    "Key": "source",  # tests skipping invalid sources
+                    "Key": "source_blah",  # tests skipping invalid sources
                     "Value": repo_low_priority,
                 },
                 {
@@ -640,7 +640,7 @@ class VulnerabilityModelTestCase(TestCase):
         self.assertEqual(asset1.total_critical_vulns, 1)
         self.assertEqual(asset1.total_active_vulns, 1)
         self.assertEqual(len(Vulnerability.objects.all()), 1)
-        self.assertEqual(len(asset1.get_vulns()), 1)
+        self.assertEqual(asset1.vulns.count(), 1)
         self.assertEqual(len(asset1.get_active_vulns()), 1)
         self.assertEqual(len(Vulnerability.objects.all()), 1)
         self.assertTrue(asset1.has_vuln(finding_id=raw["finding_id"]))
@@ -663,11 +663,11 @@ class VulnerabilityModelTestCase(TestCase):
         asset1.update_from_raw_data(vuln_data=[raw])
 
         # Verifies that all 3 vulns were added, but only 1 vuln is active + critical
-        self.assertEqual(asset1.total_critical_vulns, 1)
+        self.assertEqual(asset1.total_active_critical_vulns, 1)
         self.assertEqual(asset1.total_active_vulns, 1)
-        self.assertEqual(asset1.total_vulns, 4)
+        self.assertEqual(asset1.total_vulns, 2)
         self.assertEqual(len(Vulnerability.objects.all()), 4)
-        self.assertEqual(len(asset1.get_vulns()), 4)
+        self.assertEqual(asset1.vulns.all().count(), 4)
         self.assertEqual(len(asset1.get_active_vulns()), 1)
 
         # has_vuln check
@@ -678,9 +678,11 @@ class VulnerabilityModelTestCase(TestCase):
 
         # remove vuln check & refresh stats check
         asset1.remove_vuln(finding_id="random_finding_id", refresh_stats=True)
-        self.assertEqual(asset1.total_critical_vulns, 0)
+        self.assertEqual(asset1.total_active_critical_vulns, 0)
+        self.assertEqual(asset1.total_critical_vulns, 1)
         self.assertEqual(asset1.total_active_vulns, 0)
-        self.assertEqual(asset1.total_vulns, 3)
+        self.assertEqual(asset1.total_vulns, 1)
+        self.assertEqual(asset1.vulns.all().count(), 3)
 
     def test_update_from_raw_data_image(self):
         """Tests updating the raw data using cloud security findings"""
@@ -966,6 +968,7 @@ class RandomAssetGenerator:
             total_vulns=0,
             total_active_vulns=0,
             total_critical_vulns=0,
+            total_active_critical_vulns=0,
             source=AssetSource.UNKNOWN,
         )
 

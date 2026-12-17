@@ -55,7 +55,7 @@ class AssetAPIResource(View):
                     queryset = Asset.objects.none()
 
             # post-filter ordering for efficiency
-            queryset = queryset.distinct().order_by("-total_active_vulns", "-total_critical_vulns", "name")
+            queryset = queryset.distinct().order_by("-total_active_vulns", "-total_active_critical_vulns", "name")
 
             if "tenable_data_only" in self.request.GET:
                 assets = [asset.tenable_data for asset in queryset]
@@ -73,13 +73,13 @@ class AssetAPIResource(View):
                         "notes": asset.notes,
                         "contacts": [str(x) for x in asset.contacts.all()],
                         "systems": [str(x) for x in asset.systems.all()],
-                        # "projects": [str(x) for x in asset.projects.all()],
                         "operating_systems": asset.os_list,
                         "ipv4s": asset.ipv4_list,
                         "tags": [{"category": x.category.name, "tag": x.name} for x in asset.tags.all()],
                         "total_vulns": asset.total_vulns,
                         "actionable_vulns": asset.total_active_vulns,
-                        "actionable_critical_vulns": asset.total_critical_vulns,
+                        "total_critical_vulns": asset.total_critical_vulns,
+                        "actionable_critical_vulns": asset.total_active_critical_vulns,
                     }
                     for asset in queryset
                 ]
@@ -175,7 +175,6 @@ class VulnerabilityAPIResource(View):
                         "asset_id": vuln.asset.tenable_id,
                         "asset": vuln.asset.name,
                         "systems": [str(x) for x in vuln.asset.systems.all()],
-                        # "projects": [str(x) for x in vuln.asset.projects.all()],
                         "state": vuln.get_state_display(),
                         "severity": vuln.get_severity_display(),
                         "severity_modification_type": vuln.get_severity_modification_type_display(),
@@ -213,7 +212,6 @@ class VulnerabilityAPIResource(View):
                         "asset_id": vuln.asset.tenable_id,
                         "asset": vuln.asset.name,
                         "systems": [str(x) for x in vuln.asset.systems.all()],
-                        # "projects": [str(x) for x in vuln.asset.projects.all()],
                         "state": vuln.get_state_display(),
                         "severity": vuln.get_severity_display(),
                         "severity_modification_type": vuln.get_severity_modification_type_display(),

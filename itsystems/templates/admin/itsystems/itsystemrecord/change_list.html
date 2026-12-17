@@ -2,13 +2,10 @@
 {% block object-tools-items %}
     {% if not is_popup %}
         <li>
-            <a href="{% url 'admin:itsystems_itsystemrecord_quarterlyexport' %}">Quarterly Export</a>
-        </li>   
-        <li>
-            <a href="{% url 'admin:itsystems_project_export' %}">Export Projects to CSV</a>
+            <a href="{% url 'admin:itsystems_itsystemrecord_quarterlyexport' %}">Export Asset Summary as CSV</a>
         </li>         
         <li>
-            <a href="{% url 'admin:itsystems_itsystemrecord_export' %}">Export to CSV</a>
+            <a href="{% url 'admin:itsystems_itsystemrecord_export' %}">Export as CSV</a>
         </li>
         <li>
             <a href="{% url 'admin:itsystems_itsystemrecord_import' %}" onClick="openCenteredPopup(this.href); return false;">Import from CSV</a>
