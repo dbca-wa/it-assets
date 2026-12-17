@@ -25,6 +25,14 @@ def get_seol_assets():
     if seol_tags.exists():
         return Asset.objects.filter(tags__in=seol_tags)
 
+def get_public_facing_assets():
+    """
+    Retrieves all assets tagged as public facing
+    """
+    public_facing_tags = AssetTag.objects.filter(category__name="Network Access").filter(name="Internet facing Servers")
+    if public_facing_tags.exists():
+        return Asset.objects.filter(tags__in=public_facing_tags)
+
 
 def alias_get_or_create(aliases: list) -> tuple[Asset, bool]:
     """

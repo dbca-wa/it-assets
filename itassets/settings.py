@@ -363,7 +363,7 @@ SERVICE_ACCOUNT_PREFIXES = tuple(env("SERVICE_ACCOUNT_PREFIXES", "osvc_,ops_").s
 # Container Image settings
 CODE_REPOSITORY_IMAGE_LABELS = env(
     "CODE_REPOSITORY_IMAGE_LABELS",
-    "org.opencontainers.image.source,com.azure.dev.image.build.repository.uri"
+    "org.opencontainers.image.source,source,com.azure.dev.image.build.repository.uri"
     ).split(",") # Comma-separated list of image labels to source repositories from, sorted by priority.
 ORGANISATION_REPOSITORY_PREFIXES = env(
     "ORGANISATION_REPOSITORY_PREFIXES",

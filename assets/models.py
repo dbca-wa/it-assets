@@ -96,8 +96,8 @@ class Asset(ActiveMixin):
         verbose_name = "Asset"
         verbose_name_plural = "Assets"
         indexes = [
-            models.Index(fields=["effective_to", "-total_active_vulns", "-total_critical_vulns", "name"], name="admin_default_index"),
-            models.Index(fields=["-total_active_vulns", "-total_critical_vulns", "name"], name="api_default_index"),
+            models.Index(fields=["effective_to", "-total_active_vulns", "-total_active_critical_vulns", "name"], name="admin_default_index"),
+            models.Index(fields=["-total_active_vulns", "-total_active_critical_vulns", "name"], name="api_default_index"),
             models.Index(fields=["effective_to"], name="status_index"),
             models.Index(fields=["name"], name="name_index"),
             models.Index(fields=["last_seen"], name="last_seen_index"),
@@ -139,7 +139,7 @@ class Asset(ActiveMixin):
         blank=True,
         on_delete=models.SET_NULL,
         verbose_name="Associated code repository",
-        related_name="related_repository",
+        related_name="related_assets",
         help_text="Code repository associated with this asset",
     )
     os = models.CharField(max_length=255, verbose_name="Primary OS", null=True, blank=True)
@@ -180,12 +180,14 @@ class Asset(ActiveMixin):
         blank=True,
     )
     tags = models.ManyToManyField(AssetTag, blank=True, verbose_name="Tags", related_name="tagged_assets", help_text="Tenable Tags")
+    cached_tags = models.CharField(verbose_name="Tags",default="")
 
     # Cached during every sync for better load performance and to enable admin ordering
     # the use-case doesn't include manually adding or deleting vulns, so this should be fine
-    total_vulns = models.IntegerField(null=True, blank=True, verbose_name="Total Vulns", default=0)
-    total_active_vulns = models.IntegerField(null=True, blank=True, verbose_name="Total Active Vulns", default=0)
-    total_critical_vulns = models.IntegerField(null=True, blank=True, verbose_name="Total Critical Vulns", default=0)
+    total_vulns = models.IntegerField(verbose_name="Total Vulns", default=0, help_text="All open, non-info vulnerabilities")
+    total_active_vulns = models.IntegerField(verbose_name="Total Active Vulns", default=0, help_text="All open, non-accepted, non-info vulnerabilities ")
+    total_critical_vulns = models.IntegerField(verbose_name="Total Critical Vulns", default=0, help_text="All open, critical vulnerabilities")
+    total_active_critical_vulns = models.IntegerField(verbose_name="Total Active Critical Vulns", default=0, help_text="All open, non-accepted, critical vulnerabilities")
 
     def delete(self, *args, **kwargs):
         """removes all vulns, then decomissions the system if true, else hard deletes it"""
@@ -249,10 +251,9 @@ class Asset(ActiveMixin):
         """
         return self.__get_tag_category_string("Devices")
 
-    @property
-    def display_tags(self) -> str:
+    def get_display_tags(self) -> str:
         """Returns a string representation of each tag"""
-        return ", ".join([f"{t.category.name}: {t.name}" for t in self.tags.all()]) if self.tags.all().exists() else ""
+        return ", ".join([f"{t.category.name}.{t.name}" for t in self.tags.all().order_by("category__name","name")]) if self.tags.exists() else ""
 
     def is_container_image(self) -> bool:
         """Returns a True if the asset is a container image, else returns False"""
@@ -268,6 +269,10 @@ class Asset(ActiveMixin):
 
         if self.os == "":
             self.os = None
+
+        # Cache display tags for the admin list view 
+        if self.id:
+            self.cached_tags = self.get_display_tags()
 
         super().save(*args, **kwargs)
 
@@ -400,7 +405,7 @@ class Asset(ActiveMixin):
     def remove_vuln(self, finding_id: str, refresh_stats: bool = False) -> None:
         """
         Deletes an associated vulnerability.
-        You can optionally set refresh_stats to True in order to have total_vulns, total_active_vulns, and total_critical_vulns updated to match any changes.
+        You can optionally set refresh_stats to True in order to have total_vulns, total_active_vulns, total_critical_vulns and total_active_critical_vulns updated to match any changes.
         """
         vuln = self.vulns.filter(finding_id=finding_id)
         if vuln.exists():
@@ -412,29 +417,7 @@ class Asset(ActiveMixin):
         """
         Checks if an asset has a specific vulnerability
         """
-        return self.get_vulns().filter(finding_id=finding_id).exists()
-
-    def get_vulns(
-        self, severity: int | None = None, severity_exclude_list: list[int] | None = None
-    ) -> models.query.QuerySet[Vulnerability]:
-        """
-        Returns a queryset of all vulnerabilities for this asset.
-        Severity can be optionally specified to return vulns prefiltered for that specific severity.
-        Severity exclude list can be specified to exclude different severity levels from the search.
-        By default, this call excludes info level vulnerabilities.
-        """
-        # Filter for active vulns
-        vulns = self.vulns.all()
-
-        # filter for specified severity
-        if severity is not None:
-            vulns = vulns.filter(severity=severity)
-
-        # Filter out excluded severities
-        if severity_exclude_list is not None:
-            vulns = vulns.exclude(severity__in=severity_exclude_list)
-
-        return vulns
+        return self.vulns.filter(finding_id=finding_id).exists()
 
     def get_active_vulns(
         self, severity: int | None = None, severity_exclude_list: list[int] | None = [Severity.INFO]
@@ -545,14 +528,15 @@ class Asset(ActiveMixin):
         """
         Refreshes total_vulns, total_active_vulns, and total_critical_vulns.
         """
-        total_vulns = self.vulns.all()
-        active_vulns = (
-            total_vulns.exclude(state=State.FIXED).exclude(severity_modification_type=SeverityMT.ACCEPTED).exclude(severity=Severity.INFO)
-        )
+        total_vulns = self.vulns.exclude(state=State.FIXED).exclude(severity=Severity.INFO)
+        total_critical_vulns = total_vulns.filter(severity=Severity.CRITICAL)
+        total_active_vulns = total_vulns.exclude(severity_modification_type=SeverityMT.ACCEPTED)
+        total_active_critical_vulns = total_critical_vulns.exclude(severity_modification_type=SeverityMT.ACCEPTED)
 
         self.total_vulns = total_vulns.count()
-        self.total_active_vulns = active_vulns.count()
-        self.total_critical_vulns = active_vulns.filter(severity=Severity.CRITICAL).count()
+        self.total_critical_vulns = total_critical_vulns.count()
+        self.total_active_vulns = total_active_vulns.count()
+        self.total_active_critical_vulns = total_active_critical_vulns.count()
 
     def __str__(self) -> str:
         """
@@ -837,6 +821,7 @@ class Repository(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
+        related_name="repos",
         verbose_name="IT system",
         help_text="IT system associated with this code repository",
     )

@@ -184,7 +184,7 @@ class AssetAdminTestCase(DepartmentAssetsAdminTestCase):
         """
 
         # modify vulns so that there's 1 with no vulns, 2 with active vulns, and 1 with critical vulns
-        self.asset_vuln.get_vulns().delete()
+        self.asset_vuln.vulns.all().delete()
         self.b_critical_vuln.state = State.FIXED
         self.b_critical_vuln.save()
         self.d_critical_vuln.severity_modification_type = SeverityMT.ACCEPTED
@@ -203,20 +203,20 @@ class AssetAdminTestCase(DepartmentAssetsAdminTestCase):
         # None
         url = reverse("service_desk_admin:assets_asset_changelist", query={"vulns": "none"})
         resp = self.client.get(url)
-        self.assert_contains_only(resp, [self.asset_vuln])
+        self.assert_contains_only(resp, [self.asset_vuln, self.asset_vuln_and_system])
 
         # Not Empty Test
         url = reverse("service_desk_admin:assets_asset_changelist", query={"vulns": "has_vulns"})
         resp = self.client.get(url)
-        self.assert_contains_all_except(resp, [self.asset_vuln])
+        self.assert_contains_all_except(resp, [self.asset_vuln, self.asset_vuln_and_system])
 
         # Active Test
         url = reverse("service_desk_admin:assets_asset_changelist", query={"vulns": "has_active_vulns"})
         resp = self.client.get(url)
-        self.assert_contains_only(resp, [self.asset_vulns, self.asset_vulns_and_systems])
-
+        self.assert_contains_only(resp, [self.asset_vulns, self.asset_vulns_and_systems])   
+        
         # Active and critical test
-        url = reverse("service_desk_admin:assets_asset_changelist", query={"vulns": "has_critical_vulns"})
+        url = reverse("service_desk_admin:assets_asset_changelist", query={"vulns": "has_active_critical_vulns"})
         resp = self.client.get(url)
         self.assert_contains_only(resp, [self.asset_vulns])
 

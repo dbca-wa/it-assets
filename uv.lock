@@ -833,7 +833,7 @@ wheels = [
 
 [[package]]
 name = "itassets"
-version = "2.5.43"
+version = "2.5.44"
 source = { virtual = "." }
 dependencies = [
     { name = "dbca-utils" },

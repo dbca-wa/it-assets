@@ -5,7 +5,7 @@ import reversion
 from .models import ITSystemRecord, Project
 from .models import DepartmentUser
 
-from assets.utils import get_seol_assets
+from assets.utils import get_seol_assets, get_public_facing_assets
 
 
 def export_csv(response):
@@ -25,28 +25,52 @@ def export_csv(response):
         writer.writerow(record_vals)
 
 
-def export_quarterly_csv(response):
+def export_asset_summary_csv(response):
     """
     Exports the IT Systems Register to a csv, writing it into a HttpResponse object passed to it.
     """
     writer = csv.writer(response)
 
     # Writes headers into the CSV
-    quarterly_headers = ["projects", "assets", "seol_assets", "has_seol_assets", "has_projects"]
+    quarterly_headers = [
+        "projects",
+        "repositories",
+        "assets",
+        "seol_assets",
+        "public_facing_assets",
+        "total_vulns",
+        "total_critical_vulns",
+        "total_actionable_vulns",
+        "total_actionable_critical_vulns",
+        "has_seol_assets",
+        "has_pulic_facing_assets",
+        "has_projects"
+        ]
     headers = [field for field in ITSystemRecord.get_model_fields()] + quarterly_headers
     writer.writerow(headers)
 
     # Writes all record values into the csv
     records = ITSystemRecord.objects.all()
     seol_assets = get_seol_assets()
+    public_facing_assets = get_public_facing_assets()
     for record in records:
         system_seol_assets = seol_assets.filter(systems__pk=record.pk)
+        system_public_facing_assets = public_facing_assets.filter(systems__pk=record.pk)
         projects = record.related_projects.all()
+        repos = record.repos.all()
+        assets = record.related_assets.all()
         additional_data = [
             ", ".join([str(x) for x in projects]),  # projects
-            ", ".join([str(x) for x in record.related_assets.all()]),  # assets
+            ", ".join([str(x) for x in repos]),  # repositories
+            ", ".join([str(x) for x in assets]),  # assets
             ", ".join([str(x) for x in system_seol_assets]),  # seol_assets
+            ", ".join([str(x) for x in system_public_facing_assets]),  # public_facing_assets
+            sum([x.total_vulns for x in assets]), # total_vulns
+            sum([x.total_critical_vulns for x in assets]), # total_critical_vulns
+            sum([x.total_active_vulns for x in assets]), # total_actionable_vulns
+            sum([x.total_active_critical_vulns for x in assets]), # total_actionable_critical_vulns
             str(system_seol_assets.exists()),  # has_seol_assets
+            str(system_public_facing_assets.exists()),  # has_public_facing_asstes
             str(projects.exists()),  # has_projects
         ]
         record_vals = list(record.to_array()) + additional_data

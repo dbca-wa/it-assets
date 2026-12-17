@@ -125,39 +125,6 @@ class VulnerabilityAdmin(admin.ModelAdmin):
             elif self.value() is not None:
                 return queryset.filter(asset__systems__pk__iexact=self.value()).distinct()
 
-    class ProjectFilter(admin.SimpleListFilter):
-        """
-        Related only filter for projects, but includse a "Not Empty" option, which filters out empty options.
-        Only shows projects that have vulnerable assets
-        """
-
-        template = DROPDOWN_TEMPLATE
-        title = "Projects"
-        parameter_name = "asset_projects"
-
-        def lookups(self, request, model_admin):
-            filter_list = [("any", "Not Empty")]
-            for proj in (
-                Project.objects.prefetch_related("systems", "systems__related_assets")
-                .filter(systems__related_assets__isnull=False)
-                .filter(systems__related_assets__total_vulns__gt=0)
-                .distinct()
-                .order_by("id")
-            ):
-                filter_list.append((proj.pk, _(str(proj))))
-
-            filter_list.append(("none", "-"))
-
-            return filter_list
-
-        def queryset(self, request, queryset):
-            if self.value() == "any":
-                return queryset.filter(asset__systems__related_projects__isnull=False).distinct()
-            if self.value() == "none":
-                return queryset.filter(asset__systems__related_projects__isnull=True)
-            elif self.value() is not None:
-                return queryset.filter(asset__systems__related_projects__pk__iexact=self.value()).distinct()
-
     class StateFilter(admin.SimpleListFilter):
         """
         Standard State filter but adds in the option to exclude "Fixed".
@@ -357,10 +324,6 @@ class VulnerabilityAdmin(admin.ModelAdmin):
     def systems(self, obj):
         return obj.asset.associated_systems
 
-    @admin.display(description="Projects", ordering="asset__systems__related_projects__id")
-    def projects(self, obj):
-        return obj.asset.associated_projects
-
     @admin.display(description="Age in days", ordering="first_found")
     def age(self, obj):
         return obj.age_in_days
@@ -463,7 +426,6 @@ class VulnerabilityAdmin(admin.ModelAdmin):
         "software_vulns_pprint",
         "raw_vuln_data_pprint",
         "systems",
-        "projects",
     )
 
     fieldsets = (
@@ -499,9 +461,8 @@ class VulnerabilityAdmin(admin.ModelAdmin):
                 "fields": (
                     "asset",
                     "systems",
-                    "projects",
-                    "ipv4_addresses",
                     "operating_systems",
+                    "ipv4_addresses",
                 ),
             },
         ),
@@ -618,38 +579,6 @@ class AssetAdmin(admin.ModelAdmin):
                 else:
                     return queryset.filter(systems__pk__iexact=self.value()).distinct()
 
-    class ProjectFilter(admin.SimpleListFilter):
-        """
-        Related only filter for Projects, but includse a "Not Empty" option, which filters out empty options
-        """
-
-        template = DROPDOWN_TEMPLATE
-        title = "Projects"
-        parameter_name = "projects"
-
-        def lookups(self, request, model_admin):
-            filter_list = [("any", "Not Empty")]
-            for proj in (
-                Project.objects.prefetch_related("systems", "systems__related_assets")
-                .filter(systems__related_assets__isnull=False)
-                .distinct()
-                .order_by("id")
-            ):
-                filter_list.append((proj.pk, _(str(proj))))
-
-            filter_list.append(("none", "-"))
-
-            return filter_list
-
-        def queryset(self, request, queryset):
-            if self.value() is not None:
-                if self.value() == "any":
-                    return queryset.filter(systems__related_projects__isnull=False).distinct()
-                elif self.value() == "none":
-                    return queryset.filter(systems__related_projects__isnull=True)
-                else:
-                    return queryset.filter(systems__related_projects__pk__iexact=self.value()).distinct()
-
     class HasVulnsFilter(admin.SimpleListFilter):
         """
         A custom filter that allows users to filters by whether or not the asset has vulns
@@ -664,7 +593,7 @@ class AssetAdmin(admin.ModelAdmin):
                 ("none", "None"),
                 ("has_vulns", "Any"),
                 ("has_active_vulns", "Actionable"),
-                ("has_critical_vulns", "Actionable Critical"),
+                ("has_active_critical_vulns", "Actionable Critical"),
             ]
 
             return filter_list
@@ -677,8 +606,8 @@ class AssetAdmin(admin.ModelAdmin):
                     return queryset.exclude(total_vulns=0)
                 case "has_active_vulns":
                     return queryset.filter(total_active_vulns__gt=0)
-                case "has_critical_vulns":
-                    return queryset.filter(total_critical_vulns__gt=0)
+                case "has_active_critical_vulns":
+                    return queryset.filter(total_active_critical_vulns__gt=0)
                 case _:
                     return queryset
 
@@ -810,12 +739,12 @@ class AssetAdmin(admin.ModelAdmin):
 
     # Base filters - Dynamic tag filters are appended to this
     list_filter_base = (
-        ITSystemRegisterFilter,
+        ("os", DropdownFilterAllValues),
         StatusFilter,
-        LastSyncedFilter,
+        ITSystemRegisterFilter,
         HasVulnsFilter,
         LastSeenFilter,
-        ("os", DropdownFilterAllValues),
+        LastSyncedFilter,
     )
 
     # =================================
@@ -880,11 +809,12 @@ class AssetAdmin(admin.ModelAdmin):
     # ==================================
 
     @admin.display(
-        description="Status",
+        description="Active",
         ordering="effective_to",
+        boolean=True
     )
-    def status(self, obj):
-        return obj.status
+    def active(self, obj):
+        return obj.is_active()
 
     @admin.display(
         description="Actionable Vulns",
@@ -902,12 +832,12 @@ class AssetAdmin(admin.ModelAdmin):
         )
         return format_html('<a href="{}">{}</a>', url, num_vulns)
 
-    @admin.display(description="Actionable Critical Vulns", ordering="total_critical_vulns")
+    @admin.display(description="Actionable Critical Vulns", ordering="total_active_critical_vulns")
     def active_critical_vulns(self, obj):
         """
         Provides a count of all active critical vulnerabilities of this asset, and includes a hyperlink to the pre-filtered admin vuln page for these assets.
         """
-        num_vulns = obj.total_critical_vulns
+        num_vulns = obj.total_active_critical_vulns
         # Links to the 'vulnerabilities' admin page, filtered for active critical vulns of this asset.
         url = reverse(
             "service_desk_admin:assets_vulnerability_changelist",
@@ -925,35 +855,26 @@ class AssetAdmin(admin.ModelAdmin):
     #       Admin list & change view config
     # ==========================================
 
-    ordering = ("-total_active_vulns", "-total_critical_vulns", "name")
-
+    ordering = ("-total_active_critical_vulns","-total_active_vulns", "name")
     list_display = (
         "name",
-        "custodian",
         "asset_type",
-        "status",
-        "os",
-        "os_version",
+        "active",
+        "operating_system",
         "asset_contacts",
         "associated_systems",
-        "display_tags",
+        "cached_tags",
         "active_vulns",
         "active_critical_vulns",
         "last_seen",
         "last_synced",
     )
-
     search_fields = ("name", "description", "notes", "contacts__email", "systems__system_id", "systems__name", "tags__name", "os_list")
     search_help_text = "Search by name, description, notes, OS, contact, IT System, or tag"
-
-    autocomplete_fields = ("contacts", "systems", "tags", "repository")
-
+    autocomplete_fields = ("contacts", "systems", "repository")
     readonly_fields = (
         "name",
         "asset_type",
-        "custodian",
-        "os",
-        "os_version",
         "first_seen",
         "last_seen",
         "last_modified",
@@ -962,10 +883,11 @@ class AssetAdmin(admin.ModelAdmin):
         "active_critical_vulns",
         "ipv4s",
         "operating_systems",
+        "operating_system",
         "status",
-        "associated_projects",
         "last_synced",
         "source",
+        "cached_tags",
     )
 
     fieldsets = (
@@ -975,8 +897,8 @@ class AssetAdmin(admin.ModelAdmin):
                 "fields": (
                     "name",
                     "asset_type",
-                    "source",
                     "status",
+                    "source",
                     "active_vulns",
                     "active_critical_vulns",
                     "description",
@@ -990,12 +912,10 @@ class AssetAdmin(admin.ModelAdmin):
             "Associations",
             {
                 "fields": (
-                    "custodian",
                     "contacts",
                     "systems",
-                    "associated_projects",
                     "repository",
-                    "tags",
+                    "cached_tags",
                 ),
             },
         ),
@@ -1003,10 +923,9 @@ class AssetAdmin(admin.ModelAdmin):
             "Technical Info",
             {
                 "fields": (
-                    "os",
-                    "os_version",
-                    "ipv4s",
+                    "operating_system",
                     "operating_systems",
+                    "ipv4s",
                 ),
             },
         ),
@@ -1073,6 +992,7 @@ def export_vulns_action(queryset, critical_only: bool = False, simple: bool = Fa
 class RepositoryAdmin(admin.ModelAdmin):
     list_display = ("url", "it_system", "advisory_counts", "system_owner", "technology_custodian", "modified")
     search_fields = ("url",)
+    autocomplete_fields = ("it_system",)
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)

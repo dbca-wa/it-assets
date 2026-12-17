@@ -25,7 +25,7 @@ from .utils import (
     replace_contact,
     edit_record_from_dict,
     get_unique_users,
-    export_quarterly_csv,
+    export_asset_summary_csv,
     export_projects_csv,
 )
 
@@ -303,7 +303,7 @@ class ExportQuarterlyAsCSV(LoginRequiredMixin, View):
         )
         response = HttpResponse(content_type="text/csv", headers={"Content-Disposition": attachment_header})
         # Writes register to the response as a CSV
-        export_quarterly_csv(response)
+        export_asset_summary_csv(response)
         return response
 
 
