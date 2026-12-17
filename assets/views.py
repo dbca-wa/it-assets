@@ -55,7 +55,7 @@ class AssetAPIResource(View):
                     queryset = Asset.objects.none()
 
             # post-filter ordering for efficiency
-            queryset = queryset.distinct().order_by("-total_active_vulns", "-total_critical_vulns", "name")
+            queryset = queryset.distinct().order_by("-total_active_vulns", "-total_active_critical_vulns", "name")
 
             if "tenable_data_only" in self.request.GET:
                 assets = [asset.tenable_data for asset in queryset]
