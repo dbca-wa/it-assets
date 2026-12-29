@@ -1,10 +1,13 @@
 from io import BytesIO
 
-from mixer.backend.django import mixer
+from faker import Faker
+from model_bakery import baker
 
 from itassets.test_api import ApiTestCase
 from organisation.models import AscenderActionLog, DepartmentUser
 from organisation.reports import department_user_export, user_account_export, user_changes_export
+
+fake = Faker()
 
 
 class ReportsTestCase(ApiTestCase):
@@ -18,6 +21,11 @@ class ReportsTestCase(ApiTestCase):
 
     def test_user_changes_export(self):
         # Generate some logs.
-        mixer.cycle(2).blend(AscenderActionLog, level="INFO", log=f"{self.user_permanent.email} {mixer.faker.text()}")
+        baker.make(
+            AscenderActionLog,
+            _quantity=2,
+            level="INFO",
+            log=f"{self.user_permanent.email} {fake.text()}",
+        )
         report = user_changes_export(BytesIO(), AscenderActionLog.objects.all())
         self.assertTrue(report.getbuffer().nbytes > 0)

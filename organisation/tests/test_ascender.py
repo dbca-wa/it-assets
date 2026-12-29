@@ -8,7 +8,8 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
 from django.test import TestCase, override_settings
-from mixer.backend.django import mixer
+from faker import Faker
+from model_bakery import baker
 from psycopg import errors
 
 from itassets.test_api import random_dbca_email
@@ -36,6 +37,8 @@ from organisation.utils import title_except
 # Disable non-critical logging output.
 logging.disable(logging.CRITICAL)
 
+fake = Faker()
+
 
 class AscenderTestCase(TestCase):
     """Test functions related to the import of department user data from Ascender."""
@@ -44,29 +47,29 @@ class AscenderTestCase(TestCase):
         # Generate a Django user for endpoint responses.
         self.user = User.objects.create_user(username="admin", email="admin@dbca.wa.gov.au", password="pass")
         loc_desc = "1 Fake Street, DULLSVILLE"
-        self.location = mixer.blend(
+        self.location = baker.make(
             Location,
             name=loc_desc,
             ascender_desc=loc_desc,
         )
         cc_code = str(random.randint(100, 999))
-        self.cc = mixer.blend(CostCentre, code=cc_code, ascender_code=cc_code)
-        self.manager = mixer.blend(
+        self.cc = baker.make(CostCentre, code=cc_code, ascender_code=cc_code)
+        self.manager = baker.make(
             DepartmentUser,
             active=True,
             email=random_dbca_email,
-            given_name=mixer.RANDOM,
-            surname=mixer.RANDOM,
+            given_name=fake.first_name(),
+            surname=fake.last_name(),
             employee_id=str(random.randint(100000, 999999)),
         )
         self.next_week = date.today() + timedelta(days=7)
         self.ascender_data = {
             "employee_id": str(random.randint(100000, 999999)),
-            "first_name": mixer.faker.first_name().upper(),
-            "second_name": mixer.faker.first_name().upper(),
-            "surname": mixer.faker.last_name().upper(),
+            "first_name": fake.first_name().upper(),
+            "second_name": fake.first_name().upper(),
+            "surname": fake.last_name().upper(),
             "preferred_name": None,
-            "occup_pos_title": mixer.faker.title().upper(),
+            "occup_pos_title": fake.job().upper(),
             "emp_stat_desc": "CASUAL EMPLOYEES",
             "geo_location_desc": loc_desc,
             "paypoint": cc_code,
@@ -110,12 +113,12 @@ class AscenderTestCase(TestCase):
 
     def test_validate_ascender_user_account_rules_user_exists(self):
         """Test the validate_ascender_user_account_rules function where a user already exists"""
-        mixer.blend(
+        baker.make(
             DepartmentUser,
             active=True,
             email=random_dbca_email,
-            given_name=mixer.RANDOM,
-            surname=mixer.RANDOM,
+            given_name=fake.first_name(),
+            surname=fake.last_name(),
             employee_id=self.ascender_data["employee_id"],
         )
         self.assertFalse(validate_ascender_user_account_rules(self.ascender_data))
@@ -185,17 +188,17 @@ class AscenderTestCase(TestCase):
 
     def test_generate_valid_dbca_email(self):
         """Test that generate_valid_dbca_email function works with preferred name"""
-        email, mail_nickname = generate_valid_dbca_email(surname=mixer.faker.last_name(), preferred_name=mixer.faker.first_name())
+        email, mail_nickname = generate_valid_dbca_email(surname=fake.last_name(), preferred_name=fake.first_name())
         self.assertTrue(email and mail_nickname)
 
     def test_generate_valid_dbca_email_first_name(self):
         """Test that generate_valid_dbca_email function works with first name"""
-        email, mail_nickname = generate_valid_dbca_email(surname=mixer.faker.last_name(), first_name=mixer.faker.first_name())
+        email, mail_nickname = generate_valid_dbca_email(surname=fake.last_name(), first_name=fake.first_name())
         self.assertTrue(email and mail_nickname)
 
     def test_generate_valid_dbca_email_missing_name(self):
         """Test the generate_valid_dbca_email function fails with a missing name"""
-        email, mail_nickname = generate_valid_dbca_email(surname=mixer.faker.last_name())
+        email, mail_nickname = generate_valid_dbca_email(surname=fake.last_name())
         self.assertFalse(email and mail_nickname)
 
     def test_department_user_create(self):
@@ -655,15 +658,15 @@ class CreateEntraIdUserTestCase(TestCase):
 
     def setUp(self):
         loc_desc = "1 Fake Street, DULLSVILLE"
-        self.location = mixer.blend(Location, name=loc_desc, ascender_desc=loc_desc)
+        self.location = baker.make(Location, name=loc_desc, ascender_desc=loc_desc)
         cc_code = str(random.randint(100, 999))
-        self.cc = mixer.blend(CostCentre, code=cc_code, ascender_code=cc_code)
-        self.manager = mixer.blend(
+        self.cc = baker.make(CostCentre, code=cc_code, ascender_code=cc_code)
+        self.manager = baker.make(
             DepartmentUser,
             active=True,
             email=random_dbca_email,
-            given_name=mixer.RANDOM,
-            surname=mixer.RANDOM,
+            given_name=fake.first_name(),
+            surname=fake.last_name(),
             azure_guid=str(uuid4()),
             employee_id=str(random.randint(100000, 999999)),
         )

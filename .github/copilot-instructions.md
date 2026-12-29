@@ -72,7 +72,7 @@ This is a Django 5.2 application (Python ≥ 3.13) for DBCA's IT asset and staff
 
 **Settings via environment variables:** All runtime config uses `dbca_utils.utils.env()`. Required vars: `DATABASE_URL`, `SECRET_KEY`. See `itassets/settings.py` for the full list.
 
-**Test fixtures with `mixer`:** Tests use `mixer.backend.django.mixer` (from the `mixer` package) to generate model instances. The shared base class `ApiTestCase` in `itassets/test_api.py` sets up a standard fixture (users, cost centres, locations, IT systems) for API tests. Inherit from it for new API tests.
+**Test fixtures with `model_bakery`:** Tests use `model_bakery.baker` (from the `model-bakery` package) and `Faker` (from the `faker` package) to generate model instances. The shared base class `ApiTestCase` in `itassets/test_api.py` sets up a standard fixture (users, cost centres, locations, IT systems) for API tests. Inherit from it for new API tests.
 
 **`ModelDescMixin`** (`itassets/utils.py`): Applied to `ModelAdmin` subclasses to inject a `model_description` into the changelist template context. If you add a model admin that needs a description banner, use this mixin and set `model_description` on the class.
 

@@ -128,24 +128,26 @@ class Command(BaseCommand):
 
         logger.info("Generating dummy data for development purposes")
 
-        from mixer.backend.django import mixer
+        from faker import Faker
+        from model_bakery import baker
 
+        fake = Faker()
         with transaction.atomic():
-            locations = self._generate_locations(mixer, options["locations"])
-            cost_centres = self._generate_cost_centres(mixer, options["cost_centres"])
-            users = self._generate_department_users(mixer, locations, cost_centres, options["department_users"])
+            locations = self._generate_locations(baker, options["locations"])
+            cost_centres = self._generate_cost_centres(baker, options["cost_centres"])
+            users = self._generate_department_users(baker, fake, locations, cost_centres, options["department_users"])
             self._assign_cost_centre_managers(cost_centres, users)
 
         summary = f"Created {len(locations)} locations, {len(cost_centres)} cost centres and {len(users)} department users (dummy data for development)"
         logger.info(summary)
         self.stdout.write(self.style.SUCCESS(summary))
 
-    def _generate_locations(self, mixer, count):
+    def _generate_locations(self, baker, count):
         locations = []
         for _ in range(count):
             suburb = random.choice(SUBURBS)
             name = f"{random.randint(1, 999)} Fake Street, {suburb}"
-            location = mixer.blend(
+            location = baker.make(
                 Location,
                 name=name,
                 address=f"{random.randint(1, 999)} Fake Street",
@@ -160,11 +162,11 @@ class Command(BaseCommand):
             locations.append(location)
         return locations
 
-    def _generate_cost_centres(self, mixer, count):
+    def _generate_cost_centres(self, baker, count):
         cost_centres = []
         for _ in range(count):
             code = str(random.randint(10000, 99999))
-            cc = mixer.blend(
+            cc = baker.make(
                 CostCentre,
                 active=True,
                 code=code,
@@ -176,12 +178,12 @@ class Command(BaseCommand):
             cost_centres.append(cc)
         return cost_centres
 
-    def _generate_department_users(self, mixer, locations, cost_centres, count):
+    def _generate_department_users(self, baker, fake, locations, cost_centres, count):
         employee_ids = random.sample(range(100000, 999999), k=count)
         users = []
         for i in range(count):
-            given = mixer.faker.first_name()
-            surname = mixer.faker.last_name()
+            given = fake.first_name()
+            surname = fake.last_name()
             job_title = random.choice(JOB_TITLES)
             emp_status = random.choice(EMP_STATUS)
             licences = random.choice((["MICROSOFT 365 E5"], ["MICROSOFT 365 F3"], None))
@@ -215,7 +217,7 @@ class Command(BaseCommand):
                 "manager_emp_no": manager.employee_id if manager else None,
                 "manager_name": f"{manager.given_name} {manager.surname}".upper() if manager else None,
             }
-            user = mixer.blend(
+            user = baker.make(
                 DepartmentUser,
                 active=random.random() > 0.1,
                 email=f"{given}.{surname}@dbca.wa.gov.au".lower(),

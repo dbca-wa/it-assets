@@ -1,8 +1,9 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
-from mixer.backend.django import mixer
+from model_bakery import baker
 
+from itassets.test_api import random_dbca_email
 from organisation.models import DepartmentUser
 
 User = get_user_model()
@@ -12,11 +13,11 @@ class DepartmentUserAdminTestCase(TestCase):
     def setUp(self):
         super(DepartmentUserAdminTestCase, self).setUp()
         # Create & log in an admin user.
-        self.admin_user = mixer.blend(User, username="admin", is_superuser=True, is_staff=True)
+        self.admin_user = baker.make(User, username="admin", is_superuser=True, is_staff=True)
         self.admin_user.set_password("pass")
         self.admin_user.save()
         self.client.login(username="admin", password="pass")
-        mixer.cycle(5).blend(DepartmentUser)
+        baker.make(DepartmentUser, _quantity=5, email=random_dbca_email)
 
     def test_departmentuser_export(self):
         """Test the customised DepartmentUserExport admin view"""
