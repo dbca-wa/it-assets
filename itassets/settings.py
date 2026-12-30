@@ -333,7 +333,7 @@ if SENTRY_DSN and SENTRY_ENVIRONMENT:
 
     sentry_sdk.init(
         dsn=SENTRY_DSN,
-        release=APPLICATION_VERSION_NO,
+        release=VERSION_NO,
         environment=SENTRY_ENVIRONMENT,
         integrations=[
             DjangoIntegration(cache_spans=False, signals_spans=False),
