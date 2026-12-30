@@ -11,6 +11,7 @@ from django.core.exceptions import DisallowedHost
 from django.db.utils import OperationalError
 from psycopg.errors import FdwUnableToCreateExecution, FdwUnableToCreateReply
 from redis.exceptions import ConnectionError, TimeoutError
+from sentry_sdk.types import Event, Hint
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = str(Path(__file__).resolve().parents[1])
@@ -288,7 +289,7 @@ LOGGING = {
 }
 
 
-def sentry_excluded_exceptions(event, hint):
+def sentry_excluded_exceptions(event: Event, hint: Hint) -> Event | None:
     """Exclude defined classes of Exception from being reported to Sentry.
     These exception classes are generally related to operational or configuration issues,
     and they are not errors that we want to capture.
@@ -321,10 +322,10 @@ def sentry_excluded_exceptions(event, hint):
 
 
 # Sentry settings
-SENTRY_DSN = env("SENTRY_DSN", None)
-SENTRY_SAMPLE_RATE = env("SENTRY_SAMPLE_RATE", 1.0)  # Error sampling rate
-SENTRY_TRANSACTION_SAMPLE_RATE = env("SENTRY_TRANSACTION_SAMPLE_RATE", 0.0)  # Transaction sampling
-SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", None)
+SENTRY_DSN = env("SENTRY_DSN", None, value_type=str)
+SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", None, value_type=str)
+SENTRY_SAMPLE_RATE = env("SENTRY_SAMPLE_RATE", 1.0)  # Error sampling rate, default all errors
+SENTRY_TRACES_SAMPLE_RATE = env("SENTRY_TRACES_SAMPLE_RATE", None, value_type=float)  # Traces sampling, default off
 if SENTRY_DSN and SENTRY_ENVIRONMENT:
     import sentry_sdk
     from sentry_sdk.integrations.django import DjangoIntegration
@@ -332,18 +333,15 @@ if SENTRY_DSN and SENTRY_ENVIRONMENT:
 
     sentry_sdk.init(
         dsn=SENTRY_DSN,
-        sample_rate=SENTRY_SAMPLE_RATE,
-        traces_sample_rate=SENTRY_TRANSACTION_SAMPLE_RATE,
+        release=APPLICATION_VERSION_NO,
         environment=SENTRY_ENVIRONMENT,
-        release=VERSION_NO,
-        before_send=sentry_excluded_exceptions,
         integrations=[
-            DjangoIntegration(cache_spans=True),
-            LoggingIntegration(
-                breadcrumb_level=logging.WARNING,
-                event_level=logging.ERROR,
-            ),
+            DjangoIntegration(cache_spans=False, signals_spans=False),
+            LoggingIntegration(level=None, breadcrumb_level=logging.WARNING, event_level=logging.ERROR),
         ],
+        sample_rate=SENTRY_SAMPLE_RATE,
+        before_send=sentry_excluded_exceptions,
+        traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
     )
 
 # Sentry crons
@@ -387,4 +385,3 @@ CODE_REPOSITORY_IMAGE_LABELS = env(
 ORGANISATION_REPOSITORY_PREFIXES = env("ORGANISATION_REPOSITORY_PREFIXES", "").split(
     ","
 )  # Comma-separated list of owners that enable dynamically generating repository records from image labels
-
