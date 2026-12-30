@@ -60,7 +60,9 @@ target "app" {
 
 # CI-only: GitHub Actions cache, and always refresh base images so any
 # scheduled rebuild picks up upstream security fixes.
-# Note that CI overrides tags in multi-build.yml via set: ci.tags=...
+# Note that CI overrides tags in multi-build.yml via set: ci.tags=... — it clears
+# this list first (ci.tags=), because appending with ci.tags+= would resurrect
+# the default upstream image name below.
 target "ci" {
   inherits   = ["app"]
   cache-from = ["type=gha"]

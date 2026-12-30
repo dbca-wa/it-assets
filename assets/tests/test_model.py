@@ -1,14 +1,16 @@
 from datetime import datetime, timedelta
 from random import Random
+from uuid import uuid4
 
 from django.test import TestCase, override_settings
 from django.utils.crypto import get_random_string
 from django.utils.html import escape
 from django.utils.timezone import localtime as now
-from mixer.backend.django import mixer
+from model_bakery import baker
 
 from assets.enum_library import Severity, SeverityMT, State, AssetSource
 from assets.models import Asset, Vulnerability, Repository
+from itassets.test_api import random_dbca_email
 from itsystems.models import ITSystemRecord
 from organisation.models import DepartmentUser
 
@@ -863,10 +865,10 @@ class RandomVulnGenerator:
 
     def __create(self, asset: Asset, rand: Random):
         self.tenable_id_inc += 1
-        return mixer.blend(
+        return baker.make(
             Vulnerability,
             asset=asset,
-            output=mixer.RANDOM,
+            output=get_random_string(50),
             plugin={
                 "cve": [get_random_string(20), get_random_string(20), get_random_string(20)],
                 "cvss3_base_score": round(rand.uniform(0.0, 10.0), 1),
@@ -901,27 +903,27 @@ class RandomVulnGenerator:
                 "target": f"{rand.randint(0, 255)}.{rand.randint(0, 255)}.{rand.randint(0, 255)}.{rand.randint(0, 255)}",
                 "uuid": get_random_string(30),
             },
-            recast_reason=mixer.RANDOM,
-            recast_rule_uuid=mixer.RANDOM,
+            recast_reason=get_random_string(20),
+            recast_rule_uuid=get_random_string(20),
             severity=rand.randint(0, 4),
             severity_default=rand.randint(0, 4),
-            severity_modification_type=mixer.RANDOM,
-            first_found=mixer.RANDOM,
-            last_found=mixer.RANDOM,
-            last_fixed=mixer.RANDOM,
-            indexed=mixer.RANDOM,
-            state=mixer.RANDOM,
-            source=mixer.RANDOM,
+            severity_modification_type=rand.choice(list(SeverityMT.LOOKUP.values())),
+            first_found=(now() - timedelta(days=rand.randint(0, 30), hours=rand.randint(-24, 0))).replace(microsecond=0),
+            last_found=(now() - timedelta(days=rand.randint(0, 30), hours=rand.randint(-24, 0))).replace(microsecond=0),
+            last_fixed=(now() - timedelta(days=rand.randint(0, 30), hours=rand.randint(-24, 0))).replace(microsecond=0),
+            indexed=(now() - timedelta(days=rand.randint(0, 30), hours=rand.randint(-24, 0))).replace(microsecond=0),
+            state=rand.choice(list(State.LOOKUP.values())),
+            source=get_random_string(10),
             finding_id=f"FINDING_ID_{self.tenable_id_inc}",
-            resurfaced_date=mixer.RANDOM,
-            time_taken_to_fix=mixer.RANDOM,
+            resurfaced_date=(now() - timedelta(days=rand.randint(0, 30))).date(),
+            time_taken_to_fix=rand.randint(0, 100000),
             software_vulns=[],
             raw_vuln_data={},
         )
 
     def __create_empty(self, asset: Asset):
         self.tenable_id_inc += 1
-        return mixer.blend(
+        return baker.make(
             Vulnerability,
             asset=asset,
             finding_id=self.tenable_id_inc,
@@ -953,15 +955,13 @@ class RandomAssetGenerator:
 
     def __create(self, rand: Random):
         self.tenable_id_inc += 1
-        return mixer.blend(
+        asset = baker.make(
             Asset,
             tenable_id=f"TENABLE_ID_{self.tenable_id_inc}",
-            name=mixer.RANDOM,
-            os=mixer.RANDOM("Windows", "Linux", "MaxOS", "Other"),
-            os_version=mixer.RANDOM,
-            description=mixer.RANDOM("16", "24.04", "10.1.8", "0.0.1"),
-            contacts=mixer.blend(DepartmentUser),
-            systems=mixer.blend(ITSystemRecord),
+            name=get_random_string(20),
+            os=rand.choice(("Windows", "Linux", "MacOS", "Other")),
+            os_version=get_random_string(5),
+            description=rand.choice(("16", "24.04", "10.1.8", "0.0.1")),
             repository=None,
             first_seen=now() - timedelta(days=rand.randint(0, 30), hours=rand.randint(-24, 0)),
             last_seen=now() - timedelta(days=rand.randint(0, 30), hours=rand.randint(-24, 0)),
@@ -971,6 +971,9 @@ class RandomAssetGenerator:
             total_active_critical_vulns=0,
             source=AssetSource.UNKNOWN,
         )
+        asset.contacts.add(baker.make(DepartmentUser, email=random_dbca_email))
+        asset.systems.add(baker.make(ITSystemRecord, system_id=uuid4().hex, name=f"System {uuid4().hex[:8]}"))
+        return asset
 
     def generate(self, generations: int = 1) -> tuple[Asset]:
         return tuple([self.__create(self.rand) for i in range(generations)])

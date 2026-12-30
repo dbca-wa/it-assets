@@ -3,19 +3,22 @@ import random
 import string
 from datetime import date, timedelta
 from unittest.mock import patch
-from uuid import uuid1
+from uuid import uuid1, uuid4
 
 from django.test import TestCase
 from django.utils import timezone
-from mixer.backend.django import mixer
+from faker import Faker
+from model_bakery import baker
 
 from itassets.test_api import random_dbca_email
 from organisation.microsoft_products import MS_PRODUCTS
-from organisation.models import AscenderActionLog, CostCentre, DepartmentUser, DepartmentUserLog, Location
+from organisation.models import DIVISION_CHOICES, AscenderActionLog, CostCentre, DepartmentUser, DepartmentUserLog, Location
 from organisation.enum_library import AccountType
 
 # Disable non-critical logging output.
 logging.disable(logging.CRITICAL)
+
+fake = Faker()
 
 
 def random_string(len=10):
@@ -25,16 +28,16 @@ def random_string(len=10):
 
 class DepartmentUserTestCase(TestCase):
     def setUp(self):
-        self.user = mixer.blend(
+        self.user = baker.make(
             DepartmentUser,
             active=True,
             email=random_dbca_email,
             name="Jane Doe",
             given_name="Jane",
             surname="Doe",
-            employee_id=mixer.RANDOM,
+            employee_id=uuid4().hex,
             dir_sync_enabled=True,
-            azure_guid=uuid1,
+            azure_guid=str(uuid1()),
         )
         # Set some valid Ascender data from the test user.
         self.user.ascender_data = {
@@ -82,21 +85,21 @@ class DepartmentUserTestCase(TestCase):
         }
         self.user.azure_ad_data_updated = timezone.localtime()
         self.user.save()
-        self.manager = mixer.blend(
+        self.manager = baker.make(
             DepartmentUser,
             active=True,
             email=random_dbca_email,
-            given_name=mixer.RANDOM,
-            surname=mixer.RANDOM,
-            employee_id=mixer.RANDOM,
+            given_name=fake.first_name(),
+            surname=fake.last_name(),
+            employee_id=uuid4().hex,
             dir_sync_enabled=True,
             ad_data={"DistinguishedName": random_string()},
-            azure_guid=uuid1,
+            azure_guid=str(uuid1()),
         )
-        self.cc = mixer.blend(
+        self.cc = baker.make(
             CostCentre,
             active=True,
-            division_name=mixer.RANDOM,
+            division_name=random.choice(DIVISION_CHOICES)[0],
         )
         self.user.update_from_ascender_data()
 
@@ -203,14 +206,14 @@ class DepartmentUserSaveAccountTypeTestCase(TestCase):
     """Tests for the account_type auto-assignment logic inside DepartmentUser.save()."""
 
     def _user_with_status(self, emp_status):
-        user = mixer.blend(DepartmentUser, email=random_dbca_email, ascender_data={"emp_status": emp_status})
+        user = baker.make(DepartmentUser, email=random_dbca_email, ascender_data={"emp_status": emp_status})
         return user
 
     def _azure_only_user(self, email, azure_ad_data):
-        return mixer.blend(DepartmentUser, email=email, ascender_data = {}, term_data=[], azure_ad_data=azure_ad_data, account_status=AccountType.UNKNOWN)
+        return baker.make(DepartmentUser, email=email, ascender_data={}, term_date_data=[], azure_ad_data=azure_ad_data)
 
     def test_account_type_defaults_to_unknown_when_none(self):
-        user = mixer.blend(DepartmentUser, email=random_dbca_email, account_type=None, ascender_data={})
+        user = baker.make(DepartmentUser, email=random_dbca_email, account_type=None, ascender_data={})
         self.assertEqual(user.account_type, 14)
 
     def test_emp_status_ext_sets_alumni(self):
@@ -238,15 +241,15 @@ class DepartmentUserSaveAccountTypeTestCase(TestCase):
         self.assertEqual(self._user_with_status("PFT").account_type, AccountType.PERMANENT)
 
     def test_telephone_stripped_on_save(self):
-        user = mixer.blend(DepartmentUser, email=random_dbca_email, telephone="  08 9999 0001\r\n")
+        user = baker.make(DepartmentUser, email=random_dbca_email, telephone="  08 9999 0001\r\n")
         self.assertEqual(user.telephone, "08 9999 0001")
 
     def test_mobile_phone_stripped_on_save(self):
-        user = mixer.blend(DepartmentUser, email=random_dbca_email, mobile_phone=" 0400 000 001 ")
+        user = baker.make(DepartmentUser, email=random_dbca_email, mobile_phone=" 0400 000 001 ")
         self.assertEqual(user.mobile_phone, "0400 000 001")
 
     def test_employee_id_blank_string_cleared(self):
-        user = mixer.blend(DepartmentUser, email=random_dbca_email, employee_id="   ")
+        user = baker.make(DepartmentUser, email=random_dbca_email, employee_id="   ")
         self.assertFalse(user.employee_id)
 
     def test_osvc_account_sets_role_based(self):
@@ -305,16 +308,16 @@ class DepartmentUserSaveAccountTypeTestCase(TestCase):
 # ---------------------------------------------------------------------------
 class DepartmentUserTerminationsTestCase(TestCase):
     def setUp(self):
-        self.user = mixer.blend(
+        self.user = baker.make(
             DepartmentUser,
             active=True,
             email=random_dbca_email,
             name="Jane Doe",
             given_name="Jane",
             surname="Doe",
-            employee_id=mixer.RANDOM,
+            employee_id=uuid4().hex,
             dir_sync_enabled=True,
-            azure_guid=uuid1,
+            azure_guid=str(uuid1()),
             term_date_data=[
                 {
                     "employee_no": "placeholder_val",
@@ -336,16 +339,16 @@ class DepartmentUserTerminationsTestCase(TestCase):
                 },
             ],
         )
-        self.user_with_empties = mixer.blend(
+        self.user_with_empties = baker.make(
             DepartmentUser,
             active=True,
             email=random_dbca_email,
             name="John Doe",
             given_name="John",
             surname="Doe",
-            employee_id=mixer.RANDOM,
+            employee_id=uuid4().hex,
             dir_sync_enabled=True,
-            azure_guid=uuid1,
+            azure_guid=str(uuid1()),
             term_date_data=[
                 {
                     "employee_no": "placeholder_val",
@@ -488,7 +491,7 @@ class DepartmentUserAscenderGettersTestCase(TestCase):
     """Tests for the small read-only Ascender data accessor methods."""
 
     def setUp(self):
-        self.user = mixer.blend(DepartmentUser, email=random_dbca_email)
+        self.user = baker.make(DepartmentUser, email=random_dbca_email)
         self.user.ascender_data = {
             "preferred_name": "JANE",
             "occup_pos_title": "SENIOR DEVELOPER",
@@ -605,10 +608,10 @@ class DepartmentUserAscenderGettersTestCase(TestCase):
 
 class GetAccountDormantTestCase(TestCase):
     def setUp(self):
-        self.user = mixer.blend(
+        self.user = baker.make(
             DepartmentUser,
             email=random_dbca_email,
-            azure_guid=uuid1,
+            azure_guid=str(uuid1()),
             azure_ad_data={"accountEnabled": True},
             last_signin=None,
             last_password_change=None,
@@ -645,11 +648,11 @@ class GetAccountDormantTestCase(TestCase):
 
 class UpdateFromEntraIdDataTestCase(TestCase):
     def setUp(self):
-        self.user = mixer.blend(
+        self.user = baker.make(
             DepartmentUser,
             email=random_dbca_email,
             active=True,
-            azure_guid=uuid1,
+            azure_guid=str(uuid1()),
             azure_ad_data={"accountEnabled": True},
             dir_sync_enabled=True,
             proxy_addresses=[],
@@ -726,7 +729,7 @@ class UpdateFromAscenderDataTestCase(TestCase):
     """Targeted tests for update_from_ascender_data() scenarios not covered by setUp."""
 
     def _make_user(self, ascender_data):
-        user = mixer.blend(DepartmentUser, email=random_dbca_email, employee_id=mixer.RANDOM)
+        user = baker.make(DepartmentUser, email=random_dbca_email, employee_id=uuid4().hex)
         user.ascender_data = ascender_data
         return user
 
@@ -749,24 +752,24 @@ class UpdateFromAscenderDataTestCase(TestCase):
         self.assertEqual(user.title, "Senior Manager")
 
     def test_manager_set_from_ascender_employee_id(self):
-        manager = mixer.blend(DepartmentUser, email=random_dbca_email, employee_id="MGR001")
+        manager = baker.make(DepartmentUser, email=random_dbca_email, employee_id="MGR001")
         user = self._make_user({"first_name": "DAVE", "preferred_name": None, "surname": "BROWN", "manager_emp_no": "MGR001"})
         user.update_from_ascender_data()
         user.refresh_from_db()
         self.assertEqual(user.manager, manager)
 
     def test_director_general_manager_set_to_none(self):
-        mixer.blend(DepartmentUser, email=random_dbca_email, employee_id="DDG001")
+        baker.make(DepartmentUser, email=random_dbca_email, employee_id="DDG001")
         user = self._make_user({"first_name": "EVE", "preferred_name": None, "surname": "WHITE", "manager_emp_no": "DDG001"})
         user.title = "Director General"
-        manager_before = mixer.blend(DepartmentUser, email=random_dbca_email)
+        manager_before = baker.make(DepartmentUser, email=random_dbca_email)
         user.manager = manager_before
         user.update_from_ascender_data()
         user.refresh_from_db()
         self.assertIsNone(user.manager)
 
     def test_location_set_from_ascender_geo_desc(self):
-        loc = mixer.blend(Location, ascender_desc="17 Dick Perry Ave, KENSINGTON")
+        loc = baker.make(Location, ascender_desc="17 Dick Perry Ave, KENSINGTON")
         user = self._make_user(
             {"first_name": "FRANK", "preferred_name": None, "surname": "BLACK", "geo_location_desc": "17 Dick Perry Ave, KENSINGTON"}
         )
@@ -782,7 +785,7 @@ class UpdateFromAscenderDataTestCase(TestCase):
         self.assertEqual(user.cost_centre.ascender_code, "ZZZ99")
 
     def test_cost_centre_updated_when_exists(self):
-        cc = mixer.blend(CostCentre, code="CC01", ascender_code="CC01")
+        cc = baker.make(CostCentre, code="CC01", ascender_code="CC01")
         user = self._make_user({"first_name": "HELEN", "preferred_name": None, "surname": "FORD", "paypoint": "CC01"})
         user.update_from_ascender_data()
         user.refresh_from_db()
@@ -798,13 +801,13 @@ class GetGraphUserTestCase(TestCase):
     @patch("organisation.models.ms_graph_get_user")
     def test_returns_graph_data(self, mock_get_user):
         mock_get_user.return_value = {"id": "some-guid", "displayName": "Jane Doe"}
-        user = mixer.blend(DepartmentUser, email=random_dbca_email, azure_guid="some-guid")
+        user = baker.make(DepartmentUser, email=random_dbca_email, azure_guid="some-guid")
         result = user.get_graph_user()
         mock_get_user.assert_called_once_with("some-guid")
         self.assertEqual(result["displayName"], "Jane Doe")
 
     def test_returns_none_without_azure_guid(self):
-        user = mixer.blend(DepartmentUser, email=random_dbca_email, azure_guid=None)
+        user = baker.make(DepartmentUser, email=random_dbca_email, azure_guid=None)
         self.assertIsNone(user.get_graph_user())
 
 
@@ -815,7 +818,7 @@ class GetGraphUserTestCase(TestCase):
 
 class GetAssignedEntraGroupsTestCase(TestCase):
     def setUp(self):
-        self.user = mixer.blend(
+        self.user = baker.make(
             DepartmentUser,
             assigned_entra_groups={
                 "some-name-1": "some-guid-1",
@@ -888,11 +891,11 @@ class GetAssignedEntraGroupsTestCase(TestCase):
 
 class ModelStrTestCase(TestCase):
     def test_department_user_str(self):
-        user = mixer.blend(DepartmentUser, email="test@dbca.wa.gov.au")
+        user = baker.make(DepartmentUser, email="test@dbca.wa.gov.au")
         self.assertEqual(str(user), "test@dbca.wa.gov.au")
 
     def test_department_user_log_str(self):
-        user = mixer.blend(DepartmentUser, email=random_dbca_email)
+        user = baker.make(DepartmentUser, email=random_dbca_email)
         log = DepartmentUserLog.objects.create(department_user=user, log={"field": "name", "old": "A", "new": "B"})
         s = str(log)
         self.assertIn(user.email, s)
@@ -903,9 +906,9 @@ class ModelStrTestCase(TestCase):
         self.assertIn("Account created", s)
 
     def test_location_str(self):
-        loc = mixer.blend(Location, name="Perth CBD Office")
+        loc = baker.make(Location, name="Perth CBD Office")
         self.assertEqual(str(loc), "Perth CBD Office")
 
     def test_cost_centre_str(self):
-        cc = mixer.blend(CostCentre, code="OIM")
+        cc = baker.make(CostCentre, code="OIM")
         self.assertEqual(str(cc), "OIM")

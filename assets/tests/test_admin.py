@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase, SimpleTestCase
 from django.urls import reverse
-from mixer.backend.django import mixer
+from model_bakery import baker
 from django.utils.timezone import localtime as now
 
 from itsystems.tests.test_model import create_random_record as gen_itsystem
@@ -25,7 +25,7 @@ class DepartmentAssetsAdminTestCase(TestCase):
     def setUp(self):
         super(DepartmentAssetsAdminTestCase, self).setUp()
         # Create & log in an admin user.
-        self.admin_user = mixer.blend(User, username="admin", is_superuser=True, is_staff=True)
+        self.admin_user = baker.make(User, username="admin", is_superuser=True, is_staff=True)
         self.admin_user.set_password("pass")
         self.admin_user.save()
         self.client.login(username="admin", password="pass")

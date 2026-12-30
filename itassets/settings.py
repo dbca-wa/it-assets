@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 import tomllib
@@ -10,6 +11,7 @@ from django.core.exceptions import DisallowedHost
 from django.db.utils import OperationalError
 from psycopg.errors import FdwUnableToCreateExecution, FdwUnableToCreateReply
 from redis.exceptions import ConnectionError, TimeoutError
+from sentry_sdk.types import Event, Hint
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = str(Path(__file__).resolve().parents[1])
@@ -287,44 +289,59 @@ LOGGING = {
 }
 
 
-def sentry_excluded_exceptions(event, hint):
-    """Exclude defined class(es) of Exception from being reported to Sentry.
+def sentry_excluded_exceptions(event: Event, hint: Hint) -> Event | None:
+    """Exclude defined classes of Exception from being reported to Sentry.
     These exception classes are generally related to operational or configuration issues,
     and they are not errors that we want to capture.
     https://docs.sentry.io/platforms/python/configuration/filtering/#filtering-error-events
     """
-    if hint.get("exc_info"):
-        # Exclude database-related errors (connection error, timeout, DNS failure, etc.)
-        if (
-            hint["exc_info"][0] is OperationalError
-            or hint["exc_info"][0] is DisallowedHost
-            or hint["exc_info"][0] in [ConnectionError, TimeoutError]
-            or hint["exc_info"][0] in [FdwUnableToCreateExecution, FdwUnableToCreateReply]
-        ):
-            return None
+    exc_info = hint.get("exc_info")
+    if not exc_info:
+        return event
+
+    exc_type, _, _ = exc_info
+
+    # Ignored exception classes:
+    # Ignore normal client disconnects
+    # Exclude exceptions related to host requests not in ALLOWED_HOSTS.
+    # Exclude database-related errors (connection error, timeout, DNS failure, etc.)
+    if issubclass(
+        exc_type,
+        (
+            DisallowedHost,
+            OperationalError,
+            ConnectionError,
+            TimeoutError,
+            FdwUnableToCreateExecution,
+            FdwUnableToCreateReply,
+        ),
+    ):
+        return None
 
     return event
 
 
 # Sentry settings
-SENTRY_DSN = env("SENTRY_DSN", None)
-SENTRY_SAMPLE_RATE = env("SENTRY_SAMPLE_RATE", 1.0)  # Error sampling rate
-SENTRY_TRANSACTION_SAMPLE_RATE = env("SENTRY_TRANSACTION_SAMPLE_RATE", 0.0)  # Transaction sampling
-SENTRY_PROFILES_SAMPLE_RATE = env("SENTRY_PROFILES_SAMPLE_RATE", 0.0)  # Proportion of sampled transactions to profile.
-SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", None)
+SENTRY_DSN = env("SENTRY_DSN", None, value_type=str)
+SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", None, value_type=str)
+SENTRY_SAMPLE_RATE = env("SENTRY_SAMPLE_RATE", 1.0)  # Error sampling rate, default all errors
+SENTRY_TRACES_SAMPLE_RATE = env("SENTRY_TRACES_SAMPLE_RATE", None, value_type=float)  # Traces sampling, default off
 if SENTRY_DSN and SENTRY_ENVIRONMENT:
     import sentry_sdk
     from sentry_sdk.integrations.django import DjangoIntegration
+    from sentry_sdk.integrations.logging import LoggingIntegration
 
     sentry_sdk.init(
         dsn=SENTRY_DSN,
-        sample_rate=SENTRY_SAMPLE_RATE,
-        traces_sample_rate=SENTRY_TRANSACTION_SAMPLE_RATE,
-        profiles_sample_rate=SENTRY_PROFILES_SAMPLE_RATE,
+        release=APPLICATION_VERSION_NO,
         environment=SENTRY_ENVIRONMENT,
-        release=VERSION_NO,
+        integrations=[
+            DjangoIntegration(cache_spans=False, signals_spans=False),
+            LoggingIntegration(level=None, breadcrumb_level=logging.WARNING, event_level=logging.ERROR),
+        ],
+        sample_rate=SENTRY_SAMPLE_RATE,
         before_send=sentry_excluded_exceptions,
-        integrations=[DjangoIntegration(cache_spans=True)],
+        traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
     )
 
 # Sentry crons
@@ -345,10 +362,9 @@ TENABLE_CLOUD_SECURITY_SECRET = env("TENABLE_CLOUD_SECURITY_SECRET", None)
 # Tenable export settings
 TENABLE_EXPORT_CHECK_DELAY = env("TENABLE_EXPORT_CHECK_DELAY", 10)
 TENABLE_EXPORT_STATUS_CHECK_LIMIT = env("TENABLE_EXPORT_STATUS_CHECK_LIMIT", 40)
-TENABLE_EXPORT_DEVICE_TAG_BLACKLIST = env(
-    "TENABLE_EXPORT_DEVICES_TO_EXPORT", 
-    "User Device,New Device,Edge Firewall,Security Test"
-    ).split(",") # comma-separated list of device tags to exclude during sync
+TENABLE_EXPORT_DEVICE_TAG_BLACKLIST = env("TENABLE_EXPORT_DEVICES_TO_EXPORT", "User Device,New Device,Edge Firewall,Security Test").split(
+    ","
+)  # comma-separated list of device tags to exclude during sync
 
 # Vulnerability settings
 VULN_LAST_SEEN_LIMIT = env("VULN_LAST_SEEN_LIMIT", 30)
@@ -358,14 +374,14 @@ GITHUB_ORGANISATION = env("GITHUB_ORGANISATION", None)
 GITHUB_TOKEN = env("GITHUB_TOKEN", None)
 
 # Service account prefixes
-SERVICE_ACCOUNT_PREFIXES = tuple(env("SERVICE_ACCOUNT_PREFIXES", "osvc_,ops_").split(","))  # Comma-separated tuple of prefixes associated with service accounts
+SERVICE_ACCOUNT_PREFIXES = tuple(
+    env("SERVICE_ACCOUNT_PREFIXES", "osvc_,ops_").split(",")
+)  # Comma-separated tuple of prefixes associated with service accounts
 
 # Container Image settings
 CODE_REPOSITORY_IMAGE_LABELS = env(
-    "CODE_REPOSITORY_IMAGE_LABELS",
-    "org.opencontainers.image.source,source,com.azure.dev.image.build.repository.uri"
-    ).split(",") # Comma-separated list of image labels to source repositories from, sorted by priority.
-ORGANISATION_REPOSITORY_PREFIXES = env(
-    "ORGANISATION_REPOSITORY_PREFIXES",
-    ""
-    ).split(",") # Comma-separated list of owners that enable dynamically generating repository records from image labels
+    "CODE_REPOSITORY_IMAGE_LABELS", "org.opencontainers.image.source,source,com.azure.dev.image.build.repository.uri"
+).split(",")  # Comma-separated list of image labels to source repositories from, sorted by priority.
+ORGANISATION_REPOSITORY_PREFIXES = env("ORGANISATION_REPOSITORY_PREFIXES", "").split(
+    ","
+)  # Comma-separated list of owners that enable dynamically generating repository records from image labels

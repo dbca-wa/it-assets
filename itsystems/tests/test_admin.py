@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.urls import reverse
-from mixer.backend.django import mixer
+from model_bakery import baker
 
 from itsystems.models import ITSystemRecord
 from itassets.test_api import ApiTestCase
@@ -12,11 +12,11 @@ class ITSystemRecordAdminTestCase(ApiTestCase):
     def setUp(self):
         super(ITSystemRecordAdminTestCase, self).setUp()
         # Create & log in an admin user.
-        self.admin_user = mixer.blend(User, username="admin", is_superuser=True, is_staff=True)
+        self.admin_user = baker.make(User, username="admin", is_superuser=True, is_staff=True)
         self.admin_user.set_password("pass")
         self.admin_user.save()
         self.client.login(username="admin", password="pass")
-        mixer.cycle(5).blend(ITSystemRecord)
+        baker.make(ITSystemRecord, _quantity=5, system_id=baker.seq("SYS"))
 
     def test_itsystemrecord_export(self):
         """Test the customised ITSystemRecordExport admin view"""

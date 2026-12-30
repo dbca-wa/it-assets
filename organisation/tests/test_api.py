@@ -1,5 +1,5 @@
 from django.urls import reverse
-from mixer.backend.django import mixer
+from model_bakery import baker
 
 from itassets.test_api import ApiTestCase
 from organisation.models import CostCentre, Location
@@ -40,7 +40,7 @@ class DepartmentUserAPIResourceTestCase(ApiTestCase):
 class LocationAPIResourceTestCase(ApiTestCase):
     def test_list(self):
         """Test the LocationAPIResource list response"""
-        loc_inactive = mixer.blend(Location, manager=None, active=False)
+        loc_inactive = baker.make(Location, active=False)
         url = reverse("location_api_resource")
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
@@ -110,7 +110,7 @@ class LicenseAPIResourceTestCase(ApiTestCase):
 class CostCentreAPIResourceTestCase(ApiTestCase):
     def test_list(self):
         """Test the CostCentreAPIResource list response"""
-        cc_inactive = mixer.blend(CostCentre, manager=None, active=False)
+        cc_inactive = baker.make(CostCentre, manager=None, active=False)
         url = reverse("cost_centre_api_resource")
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)

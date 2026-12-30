@@ -2,17 +2,22 @@ import logging
 from datetime import datetime, timedelta
 from io import StringIO
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
-from mixer.backend.django import mixer
+from faker import Faker
+from model_bakery import baker
 from psycopg import errors
 
+from itassets.test_api import random_dbca_email
 from organisation.management.commands.department_users_terminated_users_handling import Command
 from organisation.management.commands.organisation_generate_dummy_data import DIVISION_NAMES, EMP_STATUS
 from organisation.models import CostCentre, DepartmentUser, Location
+
+fake = Faker()
 
 # Disable non-critical logging output.
 logging.disable(logging.CRITICAL)
@@ -118,17 +123,17 @@ class TerminatedUsersTestCase(TestCase):
 
 # Creates a DepartmentUser object for testing
 def create_test_user(term_date_data):
-    return mixer.blend(
+    return baker.make(
         DepartmentUser,
         active=True,
-        email=mixer.RANDOM,
-        given_name=mixer.RANDOM,
-        surname=mixer.RANDOM,
-        employee_id=mixer.RANDOM,
+        email=random_dbca_email,
+        given_name=fake.first_name(),
+        surname=fake.last_name(),
+        employee_id=uuid4().hex,
         dir_sync_enabled=True,
-        azure_guid=mixer.RANDOM,
+        azure_guid=str(uuid4()),
         term_date_data=term_date_data,
-        account_type=2
+        account_type=2,
     )
 
 
@@ -181,11 +186,11 @@ class GenerateDummyDataTestCase(TestCase):
         with self.assertRaises(CommandError):
             call_command("organisation_generate_dummy_data", department_users=-1)
 
-    def test_no_module_level_mixer_import(self):
-        """The command module must not have a module-level mixer import."""
+    def test_no_module_level_bakery_import(self):
+        """The command module must not have a module-level model_bakery import."""
         import organisation.management.commands.organisation_generate_dummy_data as cmd
 
-        self.assertFalse(hasattr(cmd, "mixer"))
+        self.assertFalse(hasattr(cmd, "baker"))
 
 
 class CheckCostCentreManagersTestCase(TestCase):
@@ -196,9 +201,9 @@ class CheckCostCentreManagersTestCase(TestCase):
     """
 
     def setUp(self):
-        self.cost_centre = mixer.blend(CostCentre, code="123456", ascender_code="123456", manager=None)
-        self.manager = mixer.blend(DepartmentUser, employee_id="100001")
-        self.other_user = mixer.blend(DepartmentUser, employee_id="100002")
+        self.cost_centre = baker.make(CostCentre, code="123456", ascender_code="123456", manager=None)
+        self.manager = baker.make(DepartmentUser, employee_id="100001", email=random_dbca_email)
+        self.other_user = baker.make(DepartmentUser, employee_id="100002", email=random_dbca_email)
 
     @staticmethod
     def record(cc_code, employee_id):

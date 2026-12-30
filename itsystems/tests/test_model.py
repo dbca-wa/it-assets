@@ -1,6 +1,6 @@
 from django.test import TestCase, override_settings
-from mixer.backend.django import mixer
-from uuid import uuid1
+from model_bakery import baker
+from uuid import uuid4
 
 from itsystems.models import ITSystemRecord, Division
 from organisation.models import DepartmentUser
@@ -105,32 +105,32 @@ class ITSystemRecordTestCase(TestCase):
 
 # Creates a DepartmentUser object for testing
 def create_test_user():
-    return mixer.blend(
+    return baker.make(
         DepartmentUser,
         active=True,
         email=random_dbca_email,
-        given_name=mixer.RANDOM,
-        surname=mixer.RANDOM,
-        employee_id=mixer.RANDOM,
+        given_name=random_string(),
+        surname=random_string(),
+        employee_id=uuid4().hex,
         dir_sync_enabled=True,
         ad_data={"DistinguishedName": random_string()},
-        azure_guid=uuid1,
+        azure_guid=str(uuid4()),
     )
 
 
 # Creates a random Division object for testing
 def create_test_division():
-    return mixer.blend(Division, name=mixer.RANDOM)
+    return baker.make(Division, name=f"Division {uuid4().hex[:8]}")
 
 
 # Creates a random ITSystemRecord object for testing
 def create_random_record() -> ITSystemRecord:
-    return mixer.blend(
+    return baker.make(
         ITSystemRecord,
-        system_id=mixer.RANDOM,
-        name=mixer.RANDOM,
+        system_id=uuid4().hex,
+        name=random_string(),
         division=create_test_division(),
-        description=mixer.RANDOM,
+        description=random_string(),
         business_service_owner=create_test_user(),
         system_owner=create_test_user(),
         technology_custodian=create_test_user(),
@@ -140,7 +140,7 @@ def create_random_record() -> ITSystemRecord:
 
 # Duplicates an ITSystemRecord object for testing
 def duplicate_record(record):
-    return mixer.blend(
+    return baker.make(
         ITSystemRecord,
         system_id=record.system_id + random_string(),
         name=record.name,

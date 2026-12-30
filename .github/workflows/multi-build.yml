@@ -36,7 +36,7 @@ jobs:
       id-token: write # OIDC for provenance
     steps:
       - name: Harden the GitHub runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 
@@ -84,9 +84,15 @@ jobs:
           files: docker-bake.hcl
           targets: ci # CI-only target: gha cache + pull
           push: true
+          # ci.tags= (empty) clears docker-bake.hcl's default tags (upstream
+          # ghcr.io/dbca-wa/ibms) and any earlier --set; plain '=' is repeatable
+          # for multiple tags. Don't use 'ci.tags+=': it appends to the HCL
+          # default instead of replacing it. No comments inside this block —
+          # bake-action passes each line verbatim as a --set flag.
           set: |
+            ci.tags=
             ci.tags=${{ env.GHCR_IMAGE }}:latest
-            ${{ steps.image_tag.outputs.has_version_tag == 'true' && format('ci.tags+={0}:{1}', env.GHCR_IMAGE, steps.image_tag.outputs.value) || '' }}
+            ${{ steps.image_tag.outputs.has_version_tag == 'true' && format('ci.tags={0}:{1}', env.GHCR_IMAGE, steps.image_tag.outputs.value) || '' }}
 
   scan:
     name: Docker image vulnerability scan
@@ -112,6 +118,6 @@ jobs:
           cache-db: true
 
       - name: Upload scan results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ steps.scan.outputs.sarif }}
